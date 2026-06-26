@@ -67,7 +67,7 @@ const Notepad = () => {
             });
 
         // 2. Connect to WebSocket
-        const newSocket = io('http://localhost:5000');
+        const newSocket = io('http://localhost:5005');
         setSocket(newSocket);
 
         newSocket.on('connect', () => {
