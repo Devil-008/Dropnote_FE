@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { io, Socket } from 'socket.io-client';
-import { noteApi } from '../utils/api';
+import { noteApi, API_BASE_URL } from '../utils/api';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Copy, Check, Trash2, ArrowLeft, Loader2 } from 'lucide-react';
 import { Editor } from 'primereact/editor';
@@ -67,7 +67,8 @@ const Notepad = () => {
             });
 
         // 2. Connect to WebSocket
-        const newSocket = io('http://localhost:5005');
+        const socketUrl = API_BASE_URL.replace(/\/api$/, '');
+        const newSocket = io(socketUrl);
         setSocket(newSocket);
 
         newSocket.on('connect', () => {
