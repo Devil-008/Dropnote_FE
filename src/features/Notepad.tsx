@@ -67,7 +67,7 @@ const Notepad = () => {
             });
 
         // 2. Connect to WebSocket
-        const socketUrl = API_BASE_URL.replace(/\/api$/, '');
+        const socketUrl = API_BASE_URL.replace(/\/api\/?$/, '');
         const newSocket = io(socketUrl);
         setSocket(newSocket);
 
