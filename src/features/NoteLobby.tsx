@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { Plus, LogIn, ArrowRight, Sparkles, Loader2 } from 'lucide-react';
 import { noteApi } from '../utils/api';
 import { useToastStore } from '../components/Toast';
+import { SixDigitCodeInput } from '../components/SixDigitCodeInput';
 
 const NoteLobby = () => {
   const navigate = useNavigate();
@@ -121,26 +122,18 @@ const NoteLobby = () => {
             </div>
           </div>
 
-          <form onSubmit={handleJoinNote} className="flex flex-col sm:flex-row gap-3">
-            <input
-              type="text"
-              inputMode="numeric"
-              pattern="\d{6}"
+          <form onSubmit={handleJoinNote} className="space-y-4">
+            <SixDigitCodeInput
               value={joinToken}
-              onChange={(e) => {
-                const val = e.target.value.replace(/\D/g, '').slice(0, 6);
-                setJoinToken(val);
-              }}
-              placeholder="e.g. 123456"
-              maxLength={6}
-              className="flex-grow text-center font-mono bg-glass-black border border-glass-border rounded-2xl px-4 py-3 focus:outline-none focus:border-brand-secondary text-ink-primary text-lg tracking-widest placeholder:text-ink-muted/50"
+              onChange={setJoinToken}
+              size="md"
             />
             <button
               type="submit"
               disabled={joinToken.length !== 6}
-              className="liquid-button py-3 px-6 text-sm font-bold tracking-wider uppercase disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              className="w-full liquid-button py-3.5 px-6 text-sm font-bold tracking-wider uppercase disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
-              Join <ArrowRight className="w-4 h-4" />
+              Join Session <ArrowRight className="w-4 h-4" />
             </button>
           </form>
         </div>

@@ -14,7 +14,6 @@ import {
   Archive,
   Gauge,
   QrCode,
-  Sparkles,
   Download,
   MonitorUp,
   Pencil,

@@ -16,9 +16,7 @@ import {
   HardDrive,
   Eye,
   EyeOff,
-  ClipboardPaste,
   ArrowRight,
-  Sparkles,
   Plus,
   Layers,
 } from 'lucide-react';
@@ -28,6 +26,7 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { SegmentedRing } from '../components/SegmentedRing';
 import { useToastStore } from '../components/Toast';
 import { SplitFlapText } from '../components/SplitFlapText';
+import { SixDigitCodeInput } from '../components/SixDigitCodeInput';
 
 const CHUNK_SIZE = 5 * 1024 * 1024; // 5MB
 const MAX_TOTAL_BYTES = 1024 * 1024 * 1024; // 1GB
@@ -38,8 +37,7 @@ const FileUpload = () => {
   const showToast = useToastStore((s) => s.showToast);
 
   const [activeTab, setActiveTab] = useState<'send' | 'receive'>('send');
-  const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '', '', '']);
-  const otpRefs = useRef<Array<HTMLInputElement | null>>([]);
+  const [receiveCode, setReceiveCode] = useState('');
   const [isDragging, setIsDragging] = useState(false);
 
   const [files, setFiles] = useState<File[]>([]);
@@ -72,7 +70,6 @@ const FileUpload = () => {
     emaSpeed: 0,
   });
 
-  const receiveCode = otpDigits.join('');
   const totalSelectedBytes = files.reduce((acc, f) => acc + f.size, 0);
 
   useEffect(() => {
@@ -80,7 +77,7 @@ const FileUpload = () => {
     if (codeParam) {
       const cleaned = codeParam.replace(/\D/g, '').slice(0, 6);
       setActiveTab('receive');
-      setOtpDigits(cleaned.padEnd(6, '').split('').slice(0, 6));
+      setReceiveCode(cleaned);
     }
   }, [searchParams]);
 
@@ -317,72 +314,6 @@ const FileUpload = () => {
       showToast(`${label} copied to clipboard!`);
     } catch {
       showToast('Could not copy automatically.', 'error');
-    }
-  };
-
-  const handleOtpChange = (index: number, rawValue: string) => {
-    const digits = rawValue.replace(/\D/g, '');
-    if (!digits) {
-      const next = [...otpDigits];
-      next[index] = '';
-      setOtpDigits(next);
-      return;
-    }
-
-    if (digits.length > 1) {
-      const pasted = digits.slice(0, 6).split('');
-      const next = Array.from({ length: 6 }, (_, i) => pasted[i] || '');
-      setOtpDigits(next);
-      const focusIdx = Math.min(5, pasted.length - 1);
-      otpRefs.current[focusIdx]?.focus();
-      return;
-    }
-
-    const next = [...otpDigits];
-    next[index] = digits;
-    setOtpDigits(next);
-    if (index < 5) {
-      otpRefs.current[index + 1]?.focus();
-    }
-  };
-
-  const handleOtpKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Backspace' && !otpDigits[index] && index > 0) {
-      otpRefs.current[index - 1]?.focus();
-    } else if (e.key === 'ArrowLeft' && index > 0) {
-      otpRefs.current[index - 1]?.focus();
-    } else if (e.key === 'ArrowRight' && index < 5) {
-      otpRefs.current[index + 1]?.focus();
-    }
-  };
-
-  const handleOtpPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
-    e.preventDefault();
-    const text = e.clipboardData.getData('text');
-    const match = text.match(/(\d{6})/);
-    const digits = match ? match[1] : text.replace(/\D/g, '').slice(0, 6);
-    if (digits) {
-      const next = Array.from({ length: 6 }, (_, i) => digits[i] || '');
-      setOtpDigits(next);
-      const focusIdx = Math.min(5, digits.length - 1);
-      otpRefs.current[focusIdx]?.focus();
-    }
-  };
-
-  const handlePasteFromClipboard = async () => {
-    try {
-      const text = await navigator.clipboard.readText();
-      const match = text.match(/(\d{6})/);
-      const digits = match ? match[1] : text.replace(/\D/g, '').slice(0, 6);
-      if (digits.length > 0) {
-        const next = Array.from({ length: 6 }, (_, i) => digits[i] || '');
-        setOtpDigits(next);
-        showToast('Code pasted!');
-      } else {
-        showToast('No 6-digit code found in clipboard.', 'info');
-      }
-    } catch {
-      showToast('Clipboard access unavailable.', 'error');
     }
   };
 
@@ -878,48 +809,10 @@ const FileUpload = () => {
                   </div>
 
                   {/* 6-Box Interactive OTP Input */}
-                  <div className="grid grid-cols-6 gap-2 sm:gap-3">
-                    {otpDigits.map((digit, idx) => (
-                      <input
-                        key={idx}
-                        ref={(el) => {
-                          otpRefs.current[idx] = el;
-                        }}
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        value={digit}
-                        onChange={(e) => handleOtpChange(idx, e.target.value)}
-                        onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                        onPaste={handleOtpPaste}
-                        aria-label={`Digit ${idx + 1}`}
-                        placeholder="•"
-                        className="w-full h-14 sm:h-16 text-center text-2xl sm:text-3xl font-mono font-bold bg-glass-black border-2 border-glass-border rounded-2xl focus:outline-none focus:border-brand-primary text-ink-primary placeholder:text-ink-muted/35 transition-all"
-                      />
-                    ))}
-                  </div>
-
-                  <div className="flex items-center justify-center gap-3">
-                    <button
-                      type="button"
-                      onClick={handlePasteFromClipboard}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-surface-muted border border-glass-border text-ink-secondary hover:text-ink-primary transition-colors"
-                    >
-                      <ClipboardPaste className="w-3.5 h-3.5" /> Paste Code
-                    </button>
-                    {receiveCode.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOtpDigits(['', '', '', '', '', '']);
-                          otpRefs.current[0]?.focus();
-                        }}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold text-ink-muted hover:text-rose-500 transition-colors"
-                      >
-                        Clear
-                      </button>
-                    )}
-                  </div>
+                  <SixDigitCodeInput
+                    value={receiveCode}
+                    onChange={setReceiveCode}
+                  />
 
                   <button
                     type="submit"

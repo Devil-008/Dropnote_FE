@@ -17,7 +17,6 @@ import {
   ArrowRight,
   PictureInPicture2,
   Loader2,
-  Radio,
   ShieldCheck,
   AlertCircle,
 } from 'lucide-react';
@@ -32,6 +31,7 @@ import {
   ScreenAnnotationToolbar,
 } from '../components/ScreenAnnotationCanvas';
 import { SplitFlapText } from '../components/SplitFlapText';
+import { SixDigitCodeInput } from '../components/SixDigitCodeInput';
 
 const ICE_SERVERS: RTCConfiguration = {
   iceServers: [
@@ -570,15 +570,11 @@ const ScreenShare = () => {
               </div>
             </div>
 
-            <form onSubmit={handleJoinSubmit} className="space-y-3">
-              <input
-                type="text"
-                inputMode="numeric"
-                maxLength={6}
+            <form onSubmit={handleJoinSubmit} className="space-y-4">
+              <SixDigitCodeInput
                 value={joinCode}
-                onChange={(e) => setJoinCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                placeholder="Enter 6-digit code"
-                className="w-full text-center text-2xl tracking-[0.35em] font-mono bg-glass-black border border-glass-border rounded-2xl py-3.5 text-ink-primary placeholder:text-ink-muted/50 placeholder:text-sm placeholder:tracking-normal focus:outline-none focus:border-brand-primary"
+                onChange={setJoinCode}
+                size="md"
               />
               <button
                 type="submit"
