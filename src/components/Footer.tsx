@@ -95,12 +95,12 @@ export const Footer = () => {
             transition={{ duration: 0.45, delay: 0.06 }}
             className="lg:col-span-2 space-y-4"
           >
-            <h4
+            <h3
               className="text-xl italic text-ink-primary tracking-wide font-normal"
               style={{ fontFamily: '"Instrument Serif", Georgia, serif' }}
             >
               Workspace
-            </h4>
+            </h3>
             <ul className="space-y-2.5 text-sm text-ink-muted">
               <li>
                 <Link
@@ -150,12 +150,12 @@ export const Footer = () => {
             transition={{ duration: 0.45, delay: 0.12 }}
             className="lg:col-span-3 space-y-4"
           >
-            <h4
+            <h3
               className="text-xl italic text-ink-primary tracking-wide font-normal"
               style={{ fontFamily: '"Instrument Serif", Georgia, serif' }}
             >
               Capabilities
-            </h4>
+            </h3>
             <ul className="space-y-2.5 text-sm text-ink-muted">
               <li>Multi-File ZIP Bundling</li>
               <li>Up to 1 GB Chunked Upload</li>
@@ -173,12 +173,12 @@ export const Footer = () => {
             className="lg:col-span-2 flex flex-col justify-between gap-5"
           >
             <div className="space-y-3">
-              <h4
+              <h3
                 className="text-xl italic text-ink-primary tracking-wide font-normal"
                 style={{ fontFamily: '"Instrument Serif", Georgia, serif' }}
               >
                 Status
-              </h4>
+              </h3>
               <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-card border border-glass-border text-xs font-mono text-ink-secondary">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 pulse-green" />
                 <span>All Systems Live</span>

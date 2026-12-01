@@ -1,16 +1,24 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { ToastContainer } from './components/Toast';
 import { RouteSeo } from './utils/seo';
 import { useThemeStore } from './store/useThemeStore';
 import Home from './features/Home';
-import FileUpload from './features/FileUpload';
-import FilePreview from './features/FilePreview';
-import NoteLobby from './features/NoteLobby';
-import Notepad from './features/Notepad';
-import AdminPanel from './features/AdminPanel';
+
+const FileUpload = lazy(() => import('./features/FileUpload'));
+const FilePreview = lazy(() => import('./features/FilePreview'));
+const NoteLobby = lazy(() => import('./features/NoteLobby'));
+const Notepad = lazy(() => import('./features/Notepad'));
+const AdminPanel = lazy(() => import('./features/AdminPanel'));
+
+const PageLoader = () => (
+  <div className="pt-36 min-h-[60vh] flex items-center justify-center text-ink-muted">
+    <Loader2 className="w-8 h-8 animate-spin text-brand-primary" />
+  </div>
+);
 
 const App = () => {
   const initTheme = useThemeStore((s) => s.initTheme);
@@ -25,14 +33,16 @@ const App = () => {
       <div className="min-h-screen flex flex-col">
         <Navbar />
         <main className="flex-1">
-          <Routes>
-            <Route path="/" element={<Home />} />
-            <Route path="/share" element={<FileUpload />} />
-            <Route path="/s/:token" element={<FilePreview />} />
-            <Route path="/notes" element={<NoteLobby />} />
-            <Route path="/notes/:token" element={<Notepad />} />
-            <Route path="/admin" element={<AdminPanel />} />
-          </Routes>
+          <Suspense fallback={<PageLoader />}>
+            <Routes>
+              <Route path="/" element={<Home />} />
+              <Route path="/share" element={<FileUpload />} />
+              <Route path="/s/:token" element={<FilePreview />} />
+              <Route path="/notes" element={<NoteLobby />} />
+              <Route path="/notes/:token" element={<Notepad />} />
+              <Route path="/admin" element={<AdminPanel />} />
+            </Routes>
+          </Suspense>
         </main>
         <Footer />
         <ToastContainer />

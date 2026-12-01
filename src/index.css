@@ -16,7 +16,7 @@
 
   --text-primary-rgb: 15 23 42;
   --text-secondary-rgb: 51 65 85;
-  --text-muted-rgb: 100 116 139;
+  --text-muted-rgb: 75 85 105;
 
   --brand-primary-rgb: 99 102 241;
   --brand-secondary-rgb: 124 58 237;
@@ -50,7 +50,7 @@
 
   --text-primary-rgb: 15 23 42;
   --text-secondary-rgb: 51 65 85;
-  --text-muted-rgb: 100 116 139;
+  --text-muted-rgb: 75 85 105;
 
   --brand-primary-rgb: 2 132 199;
   --brand-secondary-rgb: 79 70 229;
@@ -441,10 +441,11 @@
 .blob {
   position: absolute;
   border-radius: 50%;
-  filter: blur(95px);
-  opacity: 0.65;
+  filter: blur(75px);
+  opacity: 0.62;
   mix-blend-mode: var(--blob-blend);
   animation: float-blob 22s infinite alternate ease-in-out;
+  will-change: transform;
   transition: background 0.4s ease;
 }
 

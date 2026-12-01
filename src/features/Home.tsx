@@ -105,26 +105,16 @@ const Home = () => {
           Zero-Account Ephemeral Workspace
         </motion.div>
 
-        <motion.h1
-          initial={{ opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.08 }}
-          className="text-4xl sm:text-5xl md:text-6xl font-display font-bold tracking-tight leading-[1.12] text-ink-primary max-w-4xl mx-auto"
-        >
+        <h1 className="text-4xl sm:text-5xl md:text-6xl font-display font-bold tracking-tight leading-[1.12] text-ink-primary max-w-4xl mx-auto">
           Share Files &amp; Collaborate at{' '}
           <span className="block mt-1">
             <StrokeText text="Realtime Speed" />
           </span>
-        </motion.h1>
+        </h1>
 
-        <motion.p
-          initial={{ opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.16 }}
-          className="text-base sm:text-lg text-ink-muted max-w-2xl mx-auto mt-5 leading-relaxed"
-        >
+        <p className="text-base sm:text-lg text-ink-muted max-w-2xl mx-auto mt-5 leading-relaxed">
           Drop files up to 1 GB with live transfer speed &amp; ETA, or edit notes together in real time using instant 6-digit codes. No sign-ups, automatic wipe.
-        </motion.p>
+        </p>
 
         {/* Primary Hero CTAs + Quick Code Jump */}
         <motion.div
