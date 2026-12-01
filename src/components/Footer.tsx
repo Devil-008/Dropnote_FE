@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { THEMES, useThemeStore } from '../store/useThemeStore';
 
-const WORDMARK_TEXT = 'DropNote';
+const WORDMARK_LETTERS = ['D', 'r', 'o', 'p', 'N', 'o', 't', 'e'];
 
 export const Footer = () => {
   const location = useLocation();
@@ -203,55 +203,78 @@ export const Footer = () => {
         </div>
       </div>
 
-      {/* Signature Oversized Carved/Engraved Serif Wordmark (No blur, no hover) */}
-      <div className="w-full px-2 sm:px-6 pt-4 select-none overflow-hidden">
+      {/* Signature Oversized Carved/Engraved Serif Wordmark (Top half visible, bottom half cut cleanly at footer edge) */}
+      <div className="w-full px-2 sm:px-6 pt-4 sm:pt-6 select-none overflow-hidden">
         <motion.div
-          initial={{ y: 24, opacity: 0.45 }}
-          whileInView={{ y: 0, opacity: 1 }}
-          viewport={{ once: true, amount: 0.01 }}
-          transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-          className="relative flex items-end justify-center leading-[0.76] tracking-[-0.02em] -mb-2 sm:-mb-5 pointer-events-none"
+          initial="hidden"
+          whileInView="visible"
+          viewport={{ once: false, amount: 0.05 }}
+          className="flex items-end justify-center leading-none pt-3 sm:pt-4 tracking-[-0.02em] pointer-events-none"
           style={{
             fontFamily: '"Instrument Serif", Georgia, "Times New Roman", serif',
             fontSize: 'clamp(4.75rem, 22vw, 17.5rem)',
+            marginBottom: '-0.38em',
           }}
-          aria-label={WORDMARK_TEXT}
+          aria-label="DropNote"
         >
-          {/* Top recessed shadow lip (sharp, zero blur) */}
-          <span
-            aria-hidden="true"
-            className="absolute inset-x-0 bottom-0 text-center font-normal"
-            style={{
-              transform: 'translateY(-1.5px)',
-              color: isDark ? 'rgba(0, 0, 0, 0.72)' : 'rgba(var(--brand-primary-rgb), 0.34)',
-            }}
-          >
-            {WORDMARK_TEXT}
-          </span>
+          {WORDMARK_LETTERS.map((char, idx) => (
+            <motion.span
+              key={`${char}-${idx}`}
+              variants={{
+                hidden: { y: '110%', opacity: 0 },
+                visible: {
+                  y: '0%',
+                  opacity: 1,
+                  transition: {
+                    duration: 0.75,
+                    delay: idx * 0.055,
+                    ease: [0.16, 1, 0.3, 1],
+                  },
+                },
+              }}
+              className="relative inline-block font-normal"
+            >
+              {/* Top recessed shadow lip (sharp, zero blur) */}
+              <span
+                aria-hidden="true"
+                className="absolute inset-0"
+                style={{
+                  transform: 'translateY(-1.5px)',
+                  color: isDark
+                    ? 'rgba(0, 0, 0, 0.72)'
+                    : 'rgba(var(--brand-primary-rgb), 0.34)',
+                }}
+              >
+                {char}
+              </span>
 
-          {/* Bottom lit bevel lip (sharp, zero blur) */}
-          <span
-            aria-hidden="true"
-            className="absolute inset-x-0 bottom-0 text-center font-normal"
-            style={{
-              transform: 'translateY(1.5px)',
-              color: isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.92)',
-            }}
-          >
-            {WORDMARK_TEXT}
-          </span>
+              {/* Bottom lit bevel lip (sharp, zero blur) */}
+              <span
+                aria-hidden="true"
+                className="absolute inset-0"
+                style={{
+                  transform: 'translateY(1.5px)',
+                  color: isDark
+                    ? 'rgba(255, 255, 255, 0.16)'
+                    : 'rgba(255, 255, 255, 0.92)',
+                }}
+              >
+                {char}
+              </span>
 
-          {/* Main carved surface face */}
-          <span
-            className="relative z-10 text-center font-normal"
-            style={{
-              color: isDark
-                ? 'color-mix(in srgb, rgb(var(--bg-header-rgb)) 84%, rgb(var(--brand-primary-rgb)) 16%)'
-                : 'color-mix(in srgb, rgb(var(--bg-header-rgb)) 88%, rgb(var(--brand-primary-rgb)) 12%)',
-            }}
-          >
-            {WORDMARK_TEXT}
-          </span>
+              {/* Main carved surface face */}
+              <span
+                className="relative z-10"
+                style={{
+                  color: isDark
+                    ? 'color-mix(in srgb, rgb(var(--bg-header-rgb)) 84%, rgb(var(--brand-primary-rgb)) 16%)'
+                    : 'color-mix(in srgb, rgb(var(--bg-header-rgb)) 88%, rgb(var(--brand-primary-rgb)) 12%)',
+                }}
+              >
+                {char}
+              </span>
+            </motion.span>
+          ))}
         </motion.div>
       </div>
     </footer>
