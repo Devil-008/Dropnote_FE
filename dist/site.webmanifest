@@ -1,0 +1,21 @@
+{
+  "name": "DropNote",
+  "short_name": "DropNote",
+  "description": "Zero-account ephemeral file sharing up to 1 GB and real-time collaborative notepads.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4f5fb",
+  "theme_color": "#6366f1",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

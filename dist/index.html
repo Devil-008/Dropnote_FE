@@ -2,13 +2,146 @@
 <html lang="en" data-theme="tron-lavender">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
-    <title>DropNote | Ephemeral File Sharing & Live Notes</title>
-    <script type="module" crossorigin src="/assets/index-CIEBun2q.js"></script>
+
+    <!-- Primary SEO Meta Tags -->
+    <title>DropNote | Instant Ephemeral File Sharing &amp; Live Collaborative Notes</title>
+    <meta
+      name="description"
+      content="Share single or multiple files up to 1 GB with real-time transfer speed, 6-digit codes, QR sharing, optional passcode protection, and 10-minute auto-wipe. Plus instant real-time collaborative notepads with zero accounts."
+    />
+    <meta
+      name="keywords"
+      content="ephemeral file sharing, temporary file transfer, share multiple files online, 6 digit file share code, real-time collaborative notepad, encrypted temporary file sharing, DropNote"
+    />
+    <meta name="author" content="DropNote" />
+    <meta name="robots" content="index, follow" />
+    <meta name="theme-color" content="#6366f1" />
+    <link rel="canonical" href="https://dropnote.tech/" />
+
+    <!-- Icons & Web App Manifest -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+
+    <!-- Open Graph / Social Sharing -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="DropNote" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:url" content="https://dropnote.tech/" />
+    <meta property="og:title" content="DropNote | Share Files &amp; Collaborate at Realtime Speed" />
+    <meta
+      property="og:description"
+      content="Zero-account ephemeral file sharing up to 1 GB with live transfer speed, multi-file ZIP bundling, QR codes, and real-time collaborative notepads."
+    />
+    <meta property="og:image" content="https://dropnote.tech/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="DropNote — Zero-account ephemeral file sharing and live notepads" />
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content="https://dropnote.tech/" />
+    <meta name="twitter:title" content="DropNote | Share Files &amp; Collaborate at Realtime Speed" />
+    <meta
+      name="twitter:description"
+      content="Share files up to 1 GB with live speed telemetry &amp; 10-minute auto-wipe, or collaborate in real-time notepad rooms without an account."
+    />
+    <meta name="twitter:image" content="https://dropnote.tech/og-image.png" />
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:ital,wght@0,400;0,700;1,400;1,700&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Structured Data: WebApplication + FAQPage -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "name": "DropNote",
+            "url": "https://dropnote.tech/",
+            "applicationCategory": "UtilitiesApplication",
+            "operatingSystem": "Any",
+            "browserRequirements": "Requires JavaScript",
+            "description": "Zero-account ephemeral file sharing up to 1 GB and real-time collaborative notepads with 6-digit codes and automatic 10-minute wipe.",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            },
+            "featureList": [
+              "Chunked file transfers up to 1 GB",
+              "Multi-file ZIP bundling and individual extraction",
+              "Real-time upload and download speed telemetry",
+              "6-digit share codes and scannable QR codes",
+              "Optional bcrypt passcode protection",
+              "10-minute automatic ephemeral deletion",
+              "Real-time WebSocket collaborative notepads"
+            ]
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "How long do shared files remain available?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Every uploaded file is strictly ephemeral and automatically expires after 10 minutes—or immediately after it is downloaded—whichever happens first. Expired files and QR codes are permanently purged from storage."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "What is the maximum file size I can upload?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "You can upload documents, archives, videos, or media up to 1 GB per transfer. Large files are automatically split into 5 MB chunks with live upload speed, progress ring, and ETA tracking."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Do I need to create an account or sign in?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. DropNote requires zero registration. Just drop a file to generate a 6-digit share code and QR code, or create a 6-digit live notepad room and share the link."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can I protect sensitive files with a password?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Before uploading, you can set an optional passcode. Your password is hashed with bcrypt on the server, and recipients cannot download the file without entering the matching passcode."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How does the Real-time Notepad sync work?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Live Notepads use WebSockets (Socket.IO) to broadcast edits instantaneously to everyone inside the same 6-digit room, complete with active collaborator presence avatars and instant formatting tools."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Are uploaded files scanned for security?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Finalized uploads generate SHA-256 checksums for integrity and integrate with ClamAV malware scanning to ensure clean, verified downloads."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+    <script type="module" crossorigin src="/assets/index-wF1ouzhU.js"></script>
     <link rel="stylesheet" crossorigin href="/assets/index-IAY4Mx62.css">
   </head>
   <body>

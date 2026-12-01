@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Allow: /share
+Allow: /notes
+Disallow: /s/
+Disallow: /notes/
+
+Sitemap: https://dropnote.tech/sitemap.xml
