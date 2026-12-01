@@ -27,6 +27,7 @@ import { formatBytes, formatCountdown, formatEta, formatSpeed } from '../utils/f
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { SegmentedRing } from '../components/SegmentedRing';
 import { useToastStore } from '../components/Toast';
+import { SplitFlapText } from '../components/SplitFlapText';
 
 const CHUNK_SIZE = 5 * 1024 * 1024; // 5MB
 const MAX_TOTAL_BYTES = 1024 * 1024 * 1024; // 1GB
@@ -395,8 +396,11 @@ const FileUpload = () => {
   return (
     <div className="pt-28 sm:pt-32 px-4 sm:px-6 pb-16 max-w-4xl mx-auto">
       <div className="text-center mb-6 sm:mb-8">
-        <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-brand-primary/10 border border-brand-primary/20 text-brand-primary text-xs font-mono font-bold uppercase tracking-wider mb-3">
-          <Sparkles className="w-3.5 h-3.5" /> Single or Multi-File Transfer
+        <div className="mb-3 flex justify-center">
+          <SplitFlapText
+            text="Single or Multi-File Transfer"
+            // icon={<Sparkles className="w-3.5 h-3.5" />}
+          />
         </div>
         <h1 className="text-3xl sm:text-4xl font-display font-bold text-ink-primary">
           Send &amp; Receive Files Instantly

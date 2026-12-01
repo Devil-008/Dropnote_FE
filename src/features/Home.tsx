@@ -24,6 +24,7 @@ import {
 import { SegmentedRing } from '../components/SegmentedRing';
 import { FaqSection } from '../components/FaqSection';
 import { StrokeText } from '../components/StrokeText';
+import { SplitFlapText } from '../components/SplitFlapText';
 
 const CATEGORY_CARDS = [
   {
@@ -99,15 +100,12 @@ const Home = () => {
     <div className="pt-28 sm:pt-32 pb-8 overflow-hidden">
       {/* Hero Section */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 text-center">
-        <motion.div
-          initial={{ opacity: 0, y: -14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-          className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-brand-primary/10 border border-brand-primary/25 text-brand-primary text-xs font-mono font-bold uppercase tracking-wider mb-6"
-        >
-          <Sparkles className="w-3.5 h-3.5" />
-          Zero-Account Ephemeral Workspace
-        </motion.div>
+        <div className="mb-6 flex justify-center">
+          <SplitFlapText
+            text="Zero-Account Ephemeral Workspace"
+            // icon={<Sparkles className="w-3.5 h-3.5" />}
+          />
+        </div>
 
         <h1 className="text-4xl sm:text-5xl md:text-6xl font-display font-bold tracking-tight leading-[1.12] text-ink-primary max-w-4xl mx-auto">
           Share Files &amp; Collaborate at{' '}

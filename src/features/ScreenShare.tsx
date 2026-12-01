@@ -31,6 +31,7 @@ import {
   ScreenAnnotationOverlay,
   ScreenAnnotationToolbar,
 } from '../components/ScreenAnnotationCanvas';
+import { SplitFlapText } from '../components/SplitFlapText';
 
 const ICE_SERVERS: RTCConfiguration = {
   iceServers: [
@@ -492,8 +493,11 @@ const ScreenShare = () => {
     return (
       <div className="pt-28 sm:pt-32 px-4 sm:px-6 pb-16 max-w-4xl mx-auto">
         <div className="text-center mb-8">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-brand-primary/10 border border-brand-primary/20 text-brand-primary text-xs font-mono font-bold uppercase tracking-wider mb-3">
-            <Radio className="w-3.5 h-3.5" /> P2P WebRTC • Zero Server Video Load
+          <div className="mb-3 flex justify-center">
+            <SplitFlapText
+              text="P2P WebRTC • Zero Server Video Load"
+              // icon={<Radio className="w-3.5 h-3.5" />}
+            />
           </div>
           <h1 className="text-3xl sm:text-4xl font-display font-bold text-ink-primary">
             Live Screen Share &amp; Paint Annotations

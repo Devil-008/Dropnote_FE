@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronDown, HelpCircle } from 'lucide-react';
+import { SplitFlapText } from './SplitFlapText';
 
 interface FaqItem {
   question: string;
@@ -52,9 +53,12 @@ export const FaqSection = () => {
         transition={{ duration: 0.5 }}
         className="text-center mb-10"
       >
-        <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-brand-primary/10 border border-brand-primary/20 text-brand-primary text-xs font-mono font-bold uppercase tracking-wider mb-4">
-          <HelpCircle className="w-3.5 h-3.5" /> Frequently Asked Questions
-        </span>
+        <div className="mb-4 flex justify-center">
+          <SplitFlapText
+            text="Frequently Asked Questions"
+            // icon={<HelpCircle className="w-3.5 h-3.5" />}
+          />
+        </div>
         <h2 className="text-3xl sm:text-4xl font-display font-bold text-ink-primary">
           Everything You Need to Know
         </h2>
