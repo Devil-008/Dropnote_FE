@@ -13,9 +13,9 @@ interface RouteMeta {
 function getRouteMeta(pathname: string): RouteMeta {
   if (pathname === '/') {
     return {
-      title: 'DropNote | Instant Ephemeral File Sharing & Live Collaborative Notes',
+      title: 'DropNote | Instant Ephemeral File Sharing, Live Notes & Screen Share',
       description:
-        'Share single or multiple files up to 1 GB with real-time transfer speed, 6-digit codes, QR sharing, and 10-minute auto-wipe. Plus instant live notepads.',
+        'DropNote (dropnote.tech) is an account-free ephemeral workspace built by Devil-008. Share single or multiple files up to 1 GB with 6-digit codes, QR sharing & live delivery alerts, edit real-time collaborative notepads, or stream P2P WebRTC screen shares with live annotations.',
       robots: 'index, follow',
       canonicalPath: '/',
     };
@@ -25,7 +25,7 @@ function getRouteMeta(pathname: string): RouteMeta {
     return {
       title: 'Send & Receive Files | DropNote Ephemeral File Sharing',
       description:
-        'Upload single or multiple files up to 1 GB with live transfer speed & ETA, optional passcode protection, QR code, and automatic 10-minute expiration.',
+        'Upload single or multiple files up to 1 GB with live transfer speed & ETA, optional passcode protection, QR code, real-time delivery alerts, and automatic 10-minute expiration.',
       robots: 'index, follow',
       canonicalPath: '/share',
     };
@@ -35,7 +35,7 @@ function getRouteMeta(pathname: string): RouteMeta {
     return {
       title: 'Live Collaborative Notepad | DropNote Real-Time Workspaces',
       description:
-        'Create an instant 6-digit collaborative notepad room and edit together in real time over WebSockets with zero sign-up.',
+        'Create an instant 6-digit collaborative notepad room and edit together in real time over WebSockets with zero sign-up and 30-minute post-close auto-expiry.',
       robots: 'index, follow',
       canonicalPath: '/notes',
     };
@@ -45,7 +45,7 @@ function getRouteMeta(pathname: string): RouteMeta {
     return {
       title: 'Live P2P Screen Share & Paint Annotations | DropNote',
       description:
-        'Share your screen peer-to-peer with a 6-digit code and draw, highlight, or write text live over your screen.',
+        'Share your screen peer-to-peer with a 6-digit code or direct URL and draw, highlight, or write text live over your screen with zero server video load.',
       robots: 'index, follow',
       canonicalPath: '/screen',
     };

@@ -10,19 +10,24 @@ interface FaqItem {
 
 const FAQS: FaqItem[] = [
   {
+    question: 'What is DropNote (dropnote.tech) and who developed it?',
+    answer:
+      'DropNote (dropnote.tech) is an instant, zero-account ephemeral workspace developed by Devil-008 (https://github.com/Devil-008). It combines three real-time tools: 1 GB ephemeral file sharing with 6-digit codes & QR codes, WebSocket collaborative notepads, and P2P WebRTC screen sharing with live paint and text annotations.',
+  },
+  {
     question: 'How long do shared files remain available?',
     answer:
-      'Every uploaded file is strictly ephemeral and automatically expires after 10 minutes—or immediately after it is downloaded—whichever happens first. Expired files and QR codes are permanently purged from storage.',
+      'Every uploaded file is strictly ephemeral and automatically expires after 10 minutes—or immediately after it is downloaded—whichever happens first. Expired files and QR codes are permanently purged from storage, and the sender receives a real-time delivery confirmation.',
   },
   {
     question: 'What is the maximum file size I can upload?',
     answer:
-      'You can upload documents, archives, videos, or media up to 1 GB per transfer. Large files are automatically split into 5 MB chunks with live upload speed, progress ring, and ETA tracking.',
+      'You can upload documents, archives, videos, or media up to 1 GB per transfer (single or multi-file bundles). Large files are automatically split into 5 MB chunks with live upload speed, progress ring, and ETA tracking.',
   },
   {
     question: 'Do I need to create an account or sign in?',
     answer:
-      'No. DropNote requires zero registration. Just drop a file to generate a 6-digit share code and QR code, or create a 6-digit live notepad room and share the link.',
+      'No. DropNote requires zero registration. Just drop a file to generate a 6-digit share code and QR code, open a 6-digit live notepad room, or start a P2P screen share session and share the direct URL.',
   },
   {
     question: 'Can I protect sensitive files with a password?',
@@ -32,7 +37,12 @@ const FAQS: FaqItem[] = [
   {
     question: 'How does the Real-time Notepad sync work?',
     answer:
-      'Live Notepads use WebSockets (Socket.IO) to broadcast edits instantaneously to everyone inside the same 6-digit room, complete with active collaborator presence avatars and instant formatting tools. If closed without deleting, rooms automatically expire 30 minutes after everyone leaves.',
+      'Live Notepads use WebSockets (Socket.IO) to broadcast edits instantaneously to everyone inside the same 6-digit room, complete with active collaborator presence avatars, rich-text formatting tools, and direct link sharing. If closed without deleting, rooms automatically expire 30 minutes after everyone leaves.',
+  },
+  {
+    question: 'How does P2P Screen Sharing & Live Paint Annotation work?',
+    answer:
+      'DropNote Screen Share connects presenters and viewers directly via WebRTC peer-to-peer streams using a 6-digit room code or direct URL—putting zero video load on the server. Presenters (and permitted viewers) can draw freehand, highlight, place arrows, use a laser pointer, or write text annotations directly over the live screen.',
   },
   {
     question: 'Are uploaded files scanned for security?',

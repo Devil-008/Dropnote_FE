@@ -1,0 +1,36 @@
+# DropNote (dropnote.tech)
+
+> Account-free ephemeral file sharing, live collaborative notepads, and peer-to-peer WebRTC screen sharing with live annotations.
+
+- **Website:** https://dropnote.tech/
+- **Developer:** Devil-008 (https://github.com/Devil-008)
+- **Category:** Web Utility / Ephemeral Collaboration Workspace
+- **Pricing / Accounts:** 100% Free, Zero Account / No Sign-Up Required
+
+## Overview
+
+DropNote (`https://dropnote.tech`) is a real-time web application developed by **Devil-008** (`https://github.com/Devil-008`). It lets users transfer files, collaborate on notes, and share screens instantly using 6-digit room codes or direct shareable URLs, with automatic ephemeral cleanup so data never lingers unnecessarily.
+
+## Core Features
+
+1. **Chunked Single & Multi-File Sharing (`https://dropnote.tech/share`)**
+   - Upload single files or multi-file bundles (auto-packaged as ZIP or individually downloadable) up to **1 GB** using 5 MB chunked transfers.
+   - Real-time upload and download speed telemetry with live progress rings and ETA.
+   - 6-digit share codes + scannable QR codes.
+   - Real-time sender delivery confirmation popup & sound alert via Socket.IO as soon as the recipient downloads the file.
+   - Optional bcrypt passcode protection, SHA-256 checksums, and ClamAV scan integration.
+   - Automatic expiration after **10 minutes** or upon download completion.
+
+2. **Live Collaborative Notepads (`https://dropnote.tech/notes`)**
+   - Instant 6-digit workspace rooms powered by WebSockets (Socket.IO) and a rich-text editor (Tiptap).
+   - Live collaborator presence avatars, instant formatting tools, and one-click direct room URL sharing.
+   - Rooms stay active while participants are connected and automatically expire **30 minutes** after everyone closes/leaves without deleting.
+
+3. **P2P WebRTC Screen Sharing & Live Paint Annotations (`https://dropnote.tech/screen`)**
+   - Direct peer-to-peer WebRTC screen & audio streaming using a 6-digit room code or direct URL—producing zero server video bandwidth load.
+   - Real-time interactive annotation canvas overlaid on the stream: freehand pen, highlighter, arrows, rectangles, laser pointer, text notes, undo/clear controls, and optional presenter-controlled viewer drawing permission.
+
+## Technical Architecture
+
+- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS, Framer Motion, Zustand, Tiptap, WebRTC, Socket.IO Client.
+- **Backend:** Python Flask, Flask-SocketIO, SQLAlchemy, MySQL, Redis, Celery, Nginx, Docker.

@@ -228,8 +228,19 @@ export const Footer = () => {
 
         {/* Bottom Copyright Strip */}
         <div className="mt-12 pt-5 border-t border-glass-border/70 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-ink-muted">
-          <p>&copy; {new Date().getFullYear()} DropNote. Crafted for instant ephemeral sharing.</p>
-          <p className="font-mono text-[11px]">Zero Accounts • Auto-Destructs in 10m</p>
+          <p>
+            &copy; {new Date().getFullYear()} DropNote. Developed by{' '}
+            <a
+              href="https://github.com/Devil-008"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-brand-primary hover:underline"
+            >
+              Devil-008
+            </a>
+            .
+          </p>
+          <p className="font-mono text-[11px]">Zero Accounts • Ephemeral Workspaces</p>
         </div>
       </div>
 

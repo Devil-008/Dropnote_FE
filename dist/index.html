@@ -5,21 +5,25 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
     <!-- Primary SEO Meta Tags -->
-    <title>DropNote | Instant Ephemeral File Sharing &amp; Live Collaborative Notes</title>
+    <title>DropNote | Instant Ephemeral File Sharing, Live Notes &amp; Screen Share</title>
     <meta
       name="description"
-      content="Share single or multiple files up to 1 GB with real-time transfer speed, 6-digit codes, QR sharing, optional passcode protection, and 10-minute auto-wipe. Plus instant real-time collaborative notepads with zero accounts."
+      content="DropNote (dropnote.tech) is an account-free ephemeral workspace built by Devil-008. Share single or multiple files up to 1 GB with 6-digit codes, QR sharing &amp; live delivery alerts, edit real-time collaborative notepads, or stream P2P WebRTC screen shares with live annotations."
     />
     <meta
       name="keywords"
-      content="ephemeral file sharing, temporary file transfer, share multiple files online, 6 digit file share code, real-time collaborative notepad, encrypted temporary file sharing, DropNote"
+      content="DropNote, dropnote.tech, ephemeral file sharing, temporary file transfer, 6 digit file share code, real-time collaborative notepad, P2P WebRTC screen sharing, annotated screen share, Devil-008"
     />
-    <meta name="author" content="DropNote" />
-    <meta name="robots" content="index, follow" />
+    <meta name="author" content="Devil-008 (https://github.com/Devil-008)" />
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
     <meta name="theme-color" content="#6366f1" />
     <link rel="canonical" href="https://dropnote.tech/" />
+    <link rel="author" href="https://github.com/Devil-008" />
 
-    <!-- Icons & Web App Manifest -->
+    <!-- Icons & Web App Manifest (PNG/ICO for Google Search favicon crawler + SVG) -->
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
@@ -29,23 +33,23 @@
     <meta property="og:site_name" content="DropNote" />
     <meta property="og:locale" content="en_US" />
     <meta property="og:url" content="https://dropnote.tech/" />
-    <meta property="og:title" content="DropNote | Share Files &amp; Collaborate at Realtime Speed" />
+    <meta property="og:title" content="DropNote | Share Files, Live Notes &amp; P2P Screen Share" />
     <meta
       property="og:description"
-      content="Zero-account ephemeral file sharing up to 1 GB with live transfer speed, multi-file ZIP bundling, QR codes, and real-time collaborative notepads."
+      content="Zero-account ephemeral workspace by Devil-008: 1 GB file transfer with 6-digit codes &amp; auto-wipe, real-time collaborative notepads, and P2P WebRTC screen sharing with live paint annotations."
     />
     <meta property="og:image" content="https://dropnote.tech/og-image.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="DropNote — Zero-account ephemeral file sharing and live notepads" />
+    <meta property="og:image:alt" content="DropNote — Zero-account ephemeral file sharing, live notepads, and P2P screen share" />
 
     <!-- Twitter / X Card -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:url" content="https://dropnote.tech/" />
-    <meta name="twitter:title" content="DropNote | Share Files &amp; Collaborate at Realtime Speed" />
+    <meta name="twitter:title" content="DropNote | Share Files, Live Notes &amp; P2P Screen Share" />
     <meta
       name="twitter:description"
-      content="Share files up to 1 GB with live speed telemetry &amp; 10-minute auto-wipe, or collaborate in real-time notepad rooms without an account."
+      content="Share files up to 1 GB with 6-digit codes &amp; 10-minute auto-wipe, edit live collaborative notepads, or stream P2P screen shares with paint annotations. Built by Devil-008."
     />
     <meta name="twitter:image" content="https://dropnote.tech/og-image.png" />
 
@@ -65,32 +69,63 @@
       />
     </noscript>
 
-    <!-- Structured Data: WebApplication + FAQPage -->
+    <!-- Structured Data: Person (Developer) + WebSite + WebApplication + FAQPage -->
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@graph": [
           {
-            "@type": "WebApplication",
+            "@type": "Person",
+            "@id": "https://github.com/Devil-008",
+            "name": "Devil-008",
+            "url": "https://github.com/Devil-008",
+            "sameAs": [
+              "https://github.com/Devil-008"
+            ]
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://dropnote.tech/#website",
             "name": "DropNote",
+            "alternateName": "DropNote Ephemeral Workspace",
+            "url": "https://dropnote.tech/",
+            "publisher": {
+              "@id": "https://github.com/Devil-008"
+            }
+          },
+          {
+            "@type": "WebApplication",
+            "@id": "https://dropnote.tech/#webapp",
+            "name": "DropNote",
+            "alternateName": "dropnote.tech",
             "url": "https://dropnote.tech/",
             "applicationCategory": "UtilitiesApplication",
             "operatingSystem": "Any",
-            "browserRequirements": "Requires JavaScript",
-            "description": "Zero-account ephemeral file sharing up to 1 GB and real-time collaborative notepads with 6-digit codes and automatic 10-minute wipe.",
+            "browserRequirements": "Requires JavaScript and WebRTC-capable browser for screen sharing",
+            "description": "DropNote (dropnote.tech) is an instant, zero-account ephemeral collaboration web application developed by Devil-008. It combines 1 GB chunked single and multi-file sharing with 6-digit codes, QR codes, and 10-minute auto-wipe; WebSocket-powered real-time collaborative notepads; and peer-to-peer WebRTC screen sharing with live paint and text annotations.",
+            "author": {
+              "@id": "https://github.com/Devil-008"
+            },
+            "creator": {
+              "@id": "https://github.com/Devil-008"
+            },
+            "isPartOf": {
+              "@id": "https://dropnote.tech/#website"
+            },
             "offers": {
               "@type": "Offer",
               "price": "0",
               "priceCurrency": "USD"
             },
             "featureList": [
-              "Chunked file transfers up to 1 GB",
-              "Multi-file ZIP bundling and individual extraction",
-              "Real-time upload and download speed telemetry",
-              "6-digit share codes and scannable QR codes",
-              "Optional bcrypt passcode protection",
-              "10-minute automatic ephemeral deletion",
-              "Real-time WebSocket collaborative notepads"
+              "Chunked single and multi-file transfers up to 1 GB (5 MB chunks)",
+              "6-digit share codes, scannable QR codes, and real-time sender delivery confirmation",
+              "Live upload and download speed telemetry with ETA",
+              "Optional bcrypt passcode protection and SHA-256 / ClamAV scanning",
+              "10-minute or post-download automatic ephemeral file deletion",
+              "Real-time WebSocket collaborative rich-text notepads with 30-minute post-close auto-expiry",
+              "Zero-server-load P2P WebRTC screen sharing with live paint, highlighter, arrow, and text annotations",
+              "Direct copyable room URLs for instant sharing without sign-up"
             ]
           },
           {
@@ -98,10 +133,18 @@
             "mainEntity": [
               {
                 "@type": "Question",
+                "name": "What is DropNote (dropnote.tech) and who developed it?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "DropNote (https://dropnote.tech) is a free, zero-account ephemeral workspace web application developed by Devil-008 (https://github.com/Devil-008). It offers three real-time tools: 1 GB ephemeral file sharing with 6-digit codes and QR codes, live WebSocket collaborative notepads, and peer-to-peer WebRTC screen sharing with live paint and text annotations."
+                }
+              },
+              {
+                "@type": "Question",
                 "name": "How long do shared files remain available?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Every uploaded file is strictly ephemeral and automatically expires after 10 minutes—or immediately after it is downloaded—whichever happens first. Expired files and QR codes are permanently purged from storage."
+                  "text": "Every uploaded file is strictly ephemeral and automatically expires after 10 minutes—or immediately after it is downloaded—whichever happens first. Expired files and QR codes are permanently purged from storage, and the sender receives a real-time delivery confirmation."
                 }
               },
               {
@@ -109,7 +152,7 @@
                 "name": "What is the maximum file size I can upload?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "You can upload documents, archives, videos, or media up to 1 GB per transfer. Large files are automatically split into 5 MB chunks with live upload speed, progress ring, and ETA tracking."
+                  "text": "You can upload single or multiple files up to 1 GB per transfer. Large files are automatically split into 5 MB chunks with live upload speed, progress ring, and ETA tracking."
                 }
               },
               {
@@ -117,7 +160,7 @@
                 "name": "Do I need to create an account or sign in?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "No. DropNote requires zero registration. Just drop a file to generate a 6-digit share code and QR code, or create a 6-digit live notepad room and share the link."
+                  "text": "No. DropNote requires zero registration. Just drop files to generate a 6-digit code and QR code, open a 6-digit live notepad room, or start a P2P screen share session and share the direct URL."
                 }
               },
               {
@@ -133,7 +176,15 @@
                 "name": "How does the Real-time Notepad sync work?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Live Notepads use WebSockets (Socket.IO) to broadcast edits instantaneously to everyone inside the same 6-digit room, complete with active collaborator presence avatars and instant formatting tools."
+                  "text": "Live Notepads use WebSockets (Socket.IO) and a rich-text editor to broadcast edits instantaneously to everyone inside the same 6-digit room, complete with active collaborator avatars and direct link sharing. If closed without deleting, rooms automatically expire 30 minutes after everyone leaves."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How does P2P Screen Sharing and Live Paint Annotation work?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "DropNote Screen Share connects presenters and viewers directly over WebRTC peer-to-peer streams using a 6-digit room code or direct link, putting zero video bandwidth load on the server. Presenters (and permitted viewers) can draw freehand, highlight, place arrows, use a laser pointer, or write text annotations directly over the shared screen in real time."
                 }
               },
               {
@@ -149,11 +200,11 @@
         ]
       }
     </script>
-    <script type="module" crossorigin src="/assets/index-yg_aFqqC.js"></script>
+    <script type="module" crossorigin src="/assets/index-Bhk2OiKa.js"></script>
     <link rel="modulepreload" crossorigin href="/assets/vendor-react-BcSJIrCJ.js">
     <link rel="modulepreload" crossorigin href="/assets/vendor-motion-ChDuPrwn.js">
     <link rel="modulepreload" crossorigin href="/assets/vendor-icons-qTfI0GB1.js">
-    <link rel="stylesheet" crossorigin href="/assets/index-CRq1osDz.css">
+    <link rel="stylesheet" crossorigin href="/assets/index-Cd8cLQNC.css">
   </head>
   <body>
     <div class="bg-blobs">
@@ -161,6 +212,26 @@
       <div class="blob blob-2"></div>
       <div class="blob blob-3"></div>
     </div>
-    <div id="root"></div>
+    <div id="root">
+      <noscript>
+        <main style="max-width: 760px; margin: 48px auto; padding: 24px; font-family: system-ui, sans-serif;">
+          <h1>DropNote (dropnote.tech) — Instant Ephemeral File Sharing, Live Notes &amp; Screen Share</h1>
+          <p>
+            DropNote is an account-free ephemeral workspace built by
+            <a href="https://github.com/Devil-008">Devil-008</a>.
+            Share single or multiple files up to 1 GB with 6-digit codes and QR codes, edit rich-text collaborative notepads in real time, or stream peer-to-peer WebRTC screen shares with live drawing and text annotations.
+          </p>
+          <h2>Core Features</h2>
+          <ul>
+            <li><strong>Ephemeral File Transfer (/share):</strong> Upload single or multiple files up to 1 GB via 5 MB chunks with real-time upload/download speed telemetry, optional bcrypt passcode protection, QR code sharing, real-time sender delivery confirmation, and automatic 10-minute wipe.</li>
+            <li><strong>Live Collaborative Notepads (/notes):</strong> Create or join 6-digit rich-text notepad rooms synced over WebSockets with presence avatars, direct copyable room links, and automatic expiration 30 minutes after all participants close the room.</li>
+            <li><strong>P2P WebRTC Screen Sharing (/screen):</strong> Stream screens directly peer-to-peer with a 6-digit code or direct URL—zero server video load—complete with live paint brush, highlighter, arrow, laser pointer, and text annotations.</li>
+          </ul>
+          <p>
+            Developed by <a href="https://github.com/Devil-008">Devil-008 on GitHub</a>.
+          </p>
+        </main>
+      </noscript>
+    </div>
   </body>
 </html>
