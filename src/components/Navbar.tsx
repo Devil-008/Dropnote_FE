@@ -11,6 +11,7 @@ import {
   Home,
   Share2,
   FileText,
+  MonitorUp,
   HelpCircle,
 } from 'lucide-react';
 import { THEMES, useThemeStore } from '../store/useThemeStore';
@@ -19,6 +20,7 @@ const NAV_ITEMS = [
   { label: 'Home', path: '/', icon: Home },
   { label: 'Share Files', path: '/share', icon: Share2 },
   { label: 'Live Notes', path: '/notes', icon: FileText },
+  { label: 'Screen Share', path: '/screen', icon: MonitorUp },
   { label: 'FAQs', path: '/#faqs', icon: HelpCircle },
 ];
 

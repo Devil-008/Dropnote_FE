@@ -41,6 +41,25 @@ function getRouteMeta(pathname: string): RouteMeta {
     };
   }
 
+  if (pathname === '/screen') {
+    return {
+      title: 'Live P2P Screen Share & Paint Annotations | DropNote',
+      description:
+        'Share your screen peer-to-peer with a 6-digit code and draw, highlight, or write text live over your screen.',
+      robots: 'index, follow',
+      canonicalPath: '/screen',
+    };
+  }
+
+  if (pathname.startsWith('/screen/')) {
+    return {
+      title: 'Live Screen Stream | DropNote',
+      description: 'Watch a live peer-to-peer shared screen on DropNote.',
+      robots: 'noindex, nofollow',
+      canonicalPath: pathname,
+    };
+  }
+
   if (pathname.startsWith('/s/')) {
     return {
       title: 'Shared File Download | DropNote',
