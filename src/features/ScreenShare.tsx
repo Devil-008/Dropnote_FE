@@ -19,6 +19,7 @@ import {
   Loader2,
   ShieldCheck,
   AlertCircle,
+  Link2,
 } from 'lucide-react';
 import { API_BASE_URL } from '../utils/api';
 import { useToastStore } from '../components/Toast';
@@ -60,6 +61,7 @@ const ScreenShare = () => {
   const [brushSize, setBrushSize] = useState<number>(4);
 
   const [copied, setCopied] = useState<boolean>(false);
+  const [copiedUrl, setCopiedUrl] = useState<boolean>(false);
   const [connecting, setConnecting] = useState<boolean>(false);
   const [streamError, setStreamError] = useState<string>('');
   const [videoResolution, setVideoResolution] = useState<string>('');
@@ -411,15 +413,26 @@ const ScreenShare = () => {
     }
   };
 
+  const copyRoomCode = async () => {
+    try {
+      await navigator.clipboard.writeText(roomToken);
+      setCopied(true);
+      showToast('Room code copied!');
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      showToast('Could not copy automatically.', 'error');
+    }
+  };
+
   const copyShareUrl = async () => {
     const url = `${window.location.origin}/screen/${roomToken}`;
     try {
       await navigator.clipboard.writeText(url);
-      setCopied(true);
-      showToast('Screen share link copied!');
-      setTimeout(() => setCopied(false), 2000);
+      setCopiedUrl(true);
+      showToast('Direct screen share URL copied!');
+      setTimeout(() => setCopiedUrl(false), 2000);
     } catch {
-      showToast('Could not copy automatically.', 'error');
+      showToast('Could not copy URL automatically.', 'error');
     }
   };
 
@@ -616,15 +629,34 @@ const ScreenShare = () => {
 
           <button
             type="button"
-            onClick={copyShareUrl}
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-glass-black border border-glass-border text-xs sm:text-sm font-mono font-bold text-brand-primary hover:border-brand-primary transition-colors cursor-pointer"
-            title="Copy Screen Share Link"
+            onClick={copyRoomCode}
+            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-glass-black border border-glass-border text-xs sm:text-sm font-mono font-bold text-brand-primary hover:border-brand-primary transition-colors cursor-pointer"
+            title="Copy 6-digit Room Code"
           >
             <span>#{roomToken}</span>
             {copied ? (
               <Check className="w-3.5 h-3.5 text-emerald-500" />
             ) : (
               <Copy className="w-3.5 h-3.5 text-ink-muted" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={copyShareUrl}
+            className="liquid-button px-3.5 py-1.5 text-xs"
+            title="Copy direct shareable URL"
+          >
+            {copiedUrl ? (
+              <>
+                <Check className="w-3.5 h-3.5" />
+                <span>Copied!</span>
+              </>
+            ) : (
+              <>
+                <Link2 className="w-3.5 h-3.5" />
+                <span>Copy Link</span>
+              </>
             )}
           </button>
 

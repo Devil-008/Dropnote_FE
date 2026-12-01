@@ -21,6 +21,7 @@ import {
   Undo2,
   Redo2,
   RemoveFormatting,
+  Link2,
 } from 'lucide-react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -38,6 +39,7 @@ const Notepad = () => {
     { user_id: string; color: string; initials: string }[]
   >([]);
   const [copied, setCopied] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState(false);
   const [connected, setConnected] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -192,12 +194,29 @@ const Notepad = () => {
     };
   }, [token, userId, userColor, userInitials, navigate, showToast]);
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     if (!token) return;
-    navigator.clipboard.writeText(token);
-    setCopied(true);
-    showToast('Room ID copied!');
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(token);
+      setCopied(true);
+      showToast('Room ID copied!');
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      showToast('Could not copy automatically.', 'error');
+    }
+  };
+
+  const handleCopyUrl = async () => {
+    if (!token) return;
+    const shareUrl = `${window.location.origin}/notes/${token}`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedUrl(true);
+      showToast('Direct notepad URL copied!');
+      setTimeout(() => setCopiedUrl(false), 2000);
+    } catch {
+      showToast('Could not copy URL automatically.', 'error');
+    }
   };
 
   const handleDelete = async () => {
@@ -279,7 +298,8 @@ const Notepad = () => {
             </span>
             <button
               onClick={handleCopy}
-              className="flex items-center gap-2 bg-glass-black border border-glass-border px-3 py-1.5 rounded-xl hover:border-brand-primary transition-all group"
+              title="Copy 6-digit Room ID"
+              className="flex items-center gap-2 bg-glass-black border border-glass-border px-3 py-1.5 rounded-2xl hover:border-brand-primary transition-all group cursor-pointer"
             >
               <span className="font-mono text-base sm:text-lg font-bold text-brand-primary tracking-wider">
                 {token}
@@ -288,6 +308,25 @@ const Notepad = () => {
                 <Check className="w-4 h-4 text-emerald-500" />
               ) : (
                 <Copy className="w-4 h-4 text-ink-muted group-hover:text-ink-primary" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCopyUrl}
+              title="Copy direct shareable URL"
+              className="liquid-button px-3.5 py-1.5 text-xs"
+            >
+              {copiedUrl ? (
+                <>
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Copied!</span>
+                </>
+              ) : (
+                <>
+                  <Link2 className="w-3.5 h-3.5" />
+                  <span>Copy Link</span>
+                </>
               )}
             </button>
 
