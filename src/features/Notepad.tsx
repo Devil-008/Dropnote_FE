@@ -180,8 +180,12 @@ const Notepad = () => {
       }
     );
 
-    newSocket.on('note_deleted_broadcast', () => {
-      showToast('This note has been deleted by another user.', 'info');
+    newSocket.on('note_deleted_broadcast', (data?: { reason?: string }) => {
+      if (data?.reason === 'expired') {
+        showToast('This note has expired.', 'info');
+      } else {
+        showToast('This note has been deleted by another user.', 'info');
+      }
       navigate('/notes');
     });
 

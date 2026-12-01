@@ -75,7 +75,7 @@ const NoteLobby = () => {
                 New Notepad
               </h3>
               <span className="text-xs text-ink-muted font-mono">
-                Generates a unique 6-digit session ID
+                Generates a 6-digit room ID • Expires 30m after closed
               </span>
             </div>
           </div>

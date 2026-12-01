@@ -32,7 +32,7 @@ const FAQS: FaqItem[] = [
   {
     question: 'How does the Real-time Notepad sync work?',
     answer:
-      'Live Notepads use WebSockets (Socket.IO) to broadcast edits instantaneously to everyone inside the same 6-digit room, complete with active collaborator presence avatars and instant formatting tools.',
+      'Live Notepads use WebSockets (Socket.IO) to broadcast edits instantaneously to everyone inside the same 6-digit room, complete with active collaborator presence avatars and instant formatting tools. If closed without deleting, rooms automatically expire 30 minutes after everyone leaves.',
   },
   {
     question: 'Are uploaded files scanned for security?',
