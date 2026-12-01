@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { SegmentedRing } from '../components/SegmentedRing';
 import { FaqSection } from '../components/FaqSection';
+import { StrokeText } from '../components/StrokeText';
 
 const CATEGORY_CARDS = [
   {
@@ -108,11 +109,11 @@ const Home = () => {
           initial={{ opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: 0.08 }}
-          className="text-4xl sm:text-5xl md:text-6xl font-display font-bold tracking-tight leading-[1.1] text-ink-primary max-w-4xl mx-auto"
+          className="text-4xl sm:text-5xl md:text-6xl font-display font-bold tracking-tight leading-[1.12] text-ink-primary max-w-4xl mx-auto"
         >
-          Share Files &amp; Collaborate{' '}
-          <span className="bg-liquid-gradient bg-clip-text text-transparent">
-            at Realtime Speed
+          Share Files &amp; Collaborate at{' '}
+          <span className="block mt-1">
+            <StrokeText text="Realtime Speed" />
           </span>
         </motion.h1>
 
