@@ -1,9 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App.tsx';
-import 'primereact/resources/themes/lara-dark-indigo/theme.css';
-import 'primereact/resources/primereact.min.css';
-import 'primeicons/primeicons.css';
 import './index.css';
 import { applyThemeToDom, useThemeStore } from './store/useThemeStore';
 

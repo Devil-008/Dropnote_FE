@@ -3,8 +3,27 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { io, Socket } from 'socket.io-client';
 import { noteApi, API_BASE_URL } from '../utils/api';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Copy, Check, Trash2, ArrowLeft, Loader2 } from 'lucide-react';
-import { Editor } from 'primereact/editor';
+import {
+  Copy,
+  Check,
+  Trash2,
+  ArrowLeft,
+  Loader2,
+  Bold,
+  Italic,
+  Strikethrough,
+  Heading1,
+  Heading2,
+  List,
+  ListOrdered,
+  Code,
+  Quote,
+  Undo2,
+  Redo2,
+  RemoveFormatting,
+} from 'lucide-react';
+import { useEditor, EditorContent } from '@tiptap/react';
+import StarterKit from '@tiptap/starter-kit';
 import { useToastStore } from '../components/Toast';
 
 const Notepad = () => {
@@ -12,10 +31,9 @@ const Notepad = () => {
   const navigate = useNavigate();
   const showToast = useToastStore((s) => s.showToast);
 
-  const [socket, setSocket] = useState<Socket | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [text, setText] = useState<string>('');
+  const [initialHtml, setInitialHtml] = useState<string>('');
   const [presenceUsers, setPresenceUsers] = useState<
     { user_id: string; color: string; initials: string }[]
   >([]);
@@ -23,8 +41,9 @@ const Notepad = () => {
   const [connected, setConnected] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const quillRef = useRef<any>(null);
+  const socketRef = useRef<Socket | null>(null);
   const textRef = useRef<string>('');
+  const appliedInitialRef = useRef(false);
 
   const userId = useMemo(() => {
     const stored = sessionStorage.getItem('notepad_user_id');
@@ -62,8 +81,46 @@ const Notepad = () => {
     return generated;
   }, []);
 
+  const editor = useEditor({
+    extensions: [StarterKit],
+    content: '',
+    editorProps: {
+      attributes: {
+        'data-placeholder': 'Start typing your collaborative note here...',
+      },
+    },
+    onUpdate: ({ editor: ed }) => {
+      const html = ed.getHTML();
+      if (html !== textRef.current) {
+        textRef.current = html;
+        if (socketRef.current && token) {
+          socketRef.current.emit('note_update', {
+            token,
+            content: { html },
+          });
+        }
+      }
+    },
+  });
+
+  const editorRef = useRef(editor);
+  editorRef.current = editor;
+
+  useEffect(() => {
+    if (editor && !loading && !appliedInitialRef.current) {
+      appliedInitialRef.current = true;
+      textRef.current = initialHtml;
+      if (initialHtml) {
+        editor.commands.setContent(initialHtml, { emitUpdate: false });
+      }
+    }
+  }, [editor, loading, initialHtml]);
+
   useEffect(() => {
     if (!token) return;
+    appliedInitialRef.current = false;
+    setLoading(true);
+    setError('');
 
     noteApi
       .getNote(token)
@@ -73,7 +130,7 @@ const Notepad = () => {
           typeof noteContent === 'object' && noteContent !== null
             ? noteContent.html || ''
             : noteContent || '';
-        setText(htmlValue);
+        setInitialHtml(htmlValue);
         textRef.current = htmlValue;
         setLoading(false);
       })
@@ -84,7 +141,7 @@ const Notepad = () => {
 
     const socketUrl = API_BASE_URL.replace(/\/api\/?$/, '');
     const newSocket = io(socketUrl);
-    setSocket(newSocket);
+    socketRef.current = newSocket;
 
     newSocket.on('connect', () => {
       setConnected(true);
@@ -108,25 +165,8 @@ const Notepad = () => {
 
       if (incomingHTML !== textRef.current) {
         textRef.current = incomingHTML;
-        setText(incomingHTML);
-
-        if (quillRef.current) {
-          const quill = quillRef.current;
-          const selection = quill.getSelection();
-          const currentSel = selection
-            ? { index: selection.index, length: selection.length }
-            : null;
-          quill.root.innerHTML = incomingHTML;
-
-          if (currentSel) {
-            setTimeout(() => {
-              try {
-                quill.setSelection(currentSel.index, currentSel.length);
-              } catch {
-                // Ignore selection restore errors if bounds changed
-              }
-            }, 0);
-          }
+        if (editorRef.current) {
+          editorRef.current.commands.setContent(incomingHTML, { emitUpdate: false });
         }
       }
     });
@@ -144,8 +184,11 @@ const Notepad = () => {
     });
 
     return () => {
-      newSocket.emit('leave_note', { token, user_id: userId });
+      if (newSocket.connected) {
+        newSocket.emit('leave_note', { token, user_id: userId });
+      }
       newSocket.disconnect();
+      socketRef.current = null;
     };
   }, [token, userId, userColor, userInitials, navigate, showToast]);
 
@@ -170,8 +213,8 @@ const Notepad = () => {
     setIsDeleting(true);
     try {
       await noteApi.deleteNote(token);
-      if (socket) {
-        socket.emit('delete_note_broadcast', { token });
+      if (socketRef.current) {
+        socketRef.current.emit('delete_note_broadcast', { token });
       }
       showToast('Notepad deleted.');
       navigate('/notes');
@@ -179,23 +222,6 @@ const Notepad = () => {
       console.error('Failed to delete note:', err);
       showToast('Could not delete the note. Please try again.', 'error');
       setIsDeleting(false);
-    }
-  };
-
-  const handleTextChange = (e: any) => {
-    const newValue = e.htmlValue || '';
-    if (newValue !== textRef.current) {
-      textRef.current = newValue;
-      setText(newValue);
-
-      if (socket && token) {
-        socket.emit('note_update', {
-          token,
-          content: {
-            html: newValue,
-          },
-        });
-      }
     }
   };
 
@@ -224,6 +250,13 @@ const Notepad = () => {
       </div>
     );
   }
+
+  const toolbarBtn = (active: boolean) =>
+    `p-2 rounded-xl transition-colors cursor-pointer ${
+      active
+        ? 'bg-brand-primary/18 text-brand-primary'
+        : 'text-ink-secondary hover:bg-glass-white hover:text-ink-primary'
+    }`;
 
   return (
     <div className="pt-24 sm:pt-28 px-3 sm:px-6 max-w-7xl mx-auto min-h-screen flex flex-col pb-6">
@@ -306,16 +339,136 @@ const Notepad = () => {
         </div>
       </div>
 
-      {/* Editor Canvas */}
-      <div className="fullscreen-editor-container flex-grow">
-        <Editor
-          value={text}
-          onTextChange={handleTextChange}
-          onLoad={(quill) => {
-            quillRef.current = quill;
-          }}
-          placeholder="Start typing your collaborative note here..."
-        />
+      {/* Native React 19 Tiptap Editor Canvas */}
+      <div className="tiptap-shell flex-grow">
+        <div className="tiptap-toolbar">
+          <button
+            type="button"
+            onClick={() => editor?.chain().focus().toggleBold().run()}
+            className={toolbarBtn(Boolean(editor?.isActive('bold')))}
+            title="Bold"
+            aria-label="Bold"
+          >
+            <Bold className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => editor?.chain().focus().toggleItalic().run()}
+            className={toolbarBtn(Boolean(editor?.isActive('italic')))}
+            title="Italic"
+            aria-label="Italic"
+          >
+            <Italic className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => editor?.chain().focus().toggleStrike().run()}
+            className={toolbarBtn(Boolean(editor?.isActive('strike')))}
+            title="Strikethrough"
+            aria-label="Strikethrough"
+          >
+            <Strikethrough className="w-4 h-4" />
+          </button>
+
+          <div className="w-px h-5 bg-glass-border mx-1" />
+
+          <button
+            type="button"
+            onClick={() => editor?.chain().focus().toggleHeading({ level: 1 }).run()}
+            className={toolbarBtn(Boolean(editor?.isActive('heading', { level: 1 })))}
+            title="Heading 1"
+            aria-label="Heading 1"
+          >
+            <Heading1 className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}
+            className={toolbarBtn(Boolean(editor?.isActive('heading', { level: 2 })))}
+            title="Heading 2"
+            aria-label="Heading 2"
+          >
+            <Heading2 className="w-4 h-4" />
+          </button>
+
+          <div className="w-px h-5 bg-glass-border mx-1" />
+
+          <button
+            type="button"
+            onClick={() => editor?.chain().focus().toggleBulletList().run()}
+            className={toolbarBtn(Boolean(editor?.isActive('bulletList')))}
+            title="Bullet List"
+            aria-label="Bullet List"
+          >
+            <List className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => editor?.chain().focus().toggleOrderedList().run()}
+            className={toolbarBtn(Boolean(editor?.isActive('orderedList')))}
+            title="Numbered List"
+            aria-label="Numbered List"
+          >
+            <ListOrdered className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => editor?.chain().focus().toggleBlockquote().run()}
+            className={toolbarBtn(Boolean(editor?.isActive('blockquote')))}
+            title="Quote"
+            aria-label="Quote"
+          >
+            <Quote className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => editor?.chain().focus().toggleCodeBlock().run()}
+            className={toolbarBtn(Boolean(editor?.isActive('codeBlock')))}
+            title="Code Block"
+            aria-label="Code Block"
+          >
+            <Code className="w-4 h-4" />
+          </button>
+
+          <div className="w-px h-5 bg-glass-border mx-1" />
+
+          <button
+            type="button"
+            onClick={() => editor?.chain().focus().undo().run()}
+            disabled={!editor?.can().undo()}
+            className={`${toolbarBtn(false)} disabled:opacity-35`}
+            title="Undo"
+            aria-label="Undo"
+          >
+            <Undo2 className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => editor?.chain().focus().redo().run()}
+            disabled={!editor?.can().redo()}
+            className={`${toolbarBtn(false)} disabled:opacity-35`}
+            title="Redo"
+            aria-label="Redo"
+          >
+            <Redo2 className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => editor?.chain().focus().unsetAllMarks().clearNodes().run()}
+            className={toolbarBtn(false)}
+            title="Clear Formatting"
+            aria-label="Clear Formatting"
+          >
+            <RemoveFormatting className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div
+          className="tiptap-scroll"
+          onClick={() => editor?.chain().focus().run()}
+        >
+          <EditorContent editor={editor} className="h-full" />
+        </div>
       </div>
     </div>
   );

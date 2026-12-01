@@ -16,10 +16,17 @@ const NoteLobby = () => {
     try {
       const res = await noteApi.createNote();
       const { token } = res.data;
+      if (!token) {
+        throw new Error('Server did not return a note token.');
+      }
       navigate(`/notes/${token}`);
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to create note:', error);
-      showToast('Could not create a new note. Please try again.', 'error');
+      const msg =
+        error?.response?.data?.error ||
+        error?.message ||
+        'Could not create a new note. Please try again.';
+      showToast(msg, 'error');
       setIsLoading(false);
     }
   };
