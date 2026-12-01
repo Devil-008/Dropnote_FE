@@ -25,6 +25,6 @@ jobs:
           push: false
           tags: pr-test-frontend:latest
           build-args: |
-            VITE_API_URL=${{ vars.VITE_API_URL }}
+            VITE_API_BASE_URL=${{ vars.VITE_API_BASE_URL || 'https://api.dropnote.tech/api' }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
