@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { io } from 'socket.io-client';
 import {
   Upload,
   X,
@@ -19,14 +20,18 @@ import {
   ArrowRight,
   Plus,
   Layers,
+  CheckCircle2,
+  Volume2,
+  Home,
 } from 'lucide-react';
 import { fileApi, API_BASE_URL } from '../utils/api';
 import { formatBytes, formatCountdown, formatEta, formatSpeed } from '../utils/format';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { SegmentedRing } from '../components/SegmentedRing';
 import { useToastStore } from '../components/Toast';
 import { SplitFlapText } from '../components/SplitFlapText';
 import { SixDigitCodeInput } from '../components/SixDigitCodeInput';
+import { playSuccessChime, unlockAudio } from '../utils/sound';
 
 const CHUNK_SIZE = 5 * 1024 * 1024; // 5MB
 const MAX_TOTAL_BYTES = 1024 * 1024 * 1024; // 1GB
@@ -60,6 +65,12 @@ const FileUpload = () => {
     expiresAt: string;
     fileCount: number;
   } | null>(null);
+  const [deliveredInfo, setDeliveredInfo] = useState<{
+    fileName: string;
+    downloadCount: number;
+    downloadedAt: Date;
+  } | null>(null);
+  const [partialDownloads, setPartialDownloads] = useState<number>(0);
   const [errorMessage, setErrorMessage] = useState('');
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
 
@@ -83,7 +94,7 @@ const FileUpload = () => {
 
   useEffect(() => {
     let interval: ReturnType<typeof setInterval> | undefined;
-    if (uploadStatus === 'success' && shareResult?.expiresAt) {
+    if (uploadStatus === 'success' && shareResult?.expiresAt && !deliveredInfo) {
       const expiryTime = new Date(shareResult.expiresAt).getTime();
 
       const updateTimer = () => {
@@ -100,6 +111,8 @@ const FileUpload = () => {
           setTransferSpeed(0);
           setEtaSeconds(null);
           setShareResult(null);
+          setDeliveredInfo(null);
+          setPartialDownloads(0);
           setTimeLeft(null);
           setPassword('');
         }
@@ -112,7 +125,52 @@ const FileUpload = () => {
     return () => {
       if (interval) clearInterval(interval);
     };
-  }, [uploadStatus, shareResult]);
+  }, [uploadStatus, shareResult, deliveredInfo]);
+
+  // Listen in real time for when the recipient downloads the shared file/bundle
+  useEffect(() => {
+    if (uploadStatus !== 'success' || !shareResult?.token) return;
+
+    const socketUrl = API_BASE_URL.replace(/\/api\/?$/, '');
+    const socket = io(socketUrl);
+    const token = shareResult.token;
+
+    socket.on('connect', () => {
+      socket.emit('join_share', { token });
+    });
+
+    socket.on(
+      'share_downloaded',
+      (data: {
+        token: string;
+        file_name: string;
+        download_count: number;
+        is_bundle_item: boolean;
+        downloaded_at: string;
+      }) => {
+        if (data.token !== token) return;
+        playSuccessChime();
+        if (data.is_bundle_item) {
+          setPartialDownloads((prev) => prev + 1);
+          showToast(`Recipient downloaded "${data.file_name}"!`);
+        } else {
+          setDeliveredInfo({
+            fileName: data.file_name,
+            downloadCount: data.download_count || 1,
+            downloadedAt: data.downloaded_at ? new Date(data.downloaded_at) : new Date(),
+          });
+          showToast('File received by recipient!');
+        }
+      }
+    );
+
+    return () => {
+      if (socket.connected) {
+        socket.emit('leave_share', { token });
+      }
+      socket.disconnect();
+    };
+  }, [uploadStatus, shareResult?.token, showToast]);
 
   const addSelectedFiles = (incoming: FileList | File[]) => {
     const incomingArr = Array.from(incoming);
@@ -190,9 +248,12 @@ const FileUpload = () => {
 
   const startUpload = async () => {
     if (files.length === 0) return;
+    unlockAudio();
 
     const batchTotalBytes = files.reduce((acc, f) => acc + f.size, 0);
     setUploadStatus('uploading');
+    setDeliveredInfo(null);
+    setPartialDownloads(0);
     setProgress(0);
     setBytesTransferred(0);
     setTotalBytesTarget(batchTotalBytes);
@@ -667,8 +728,136 @@ const FileUpload = () => {
                   </div>
                 )}
 
-                {uploadStatus === 'success' && shareResult && (
+                {uploadStatus === 'success' && shareResult && deliveredInfo && (
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.94, y: 14 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    className="space-y-6"
+                  >
+                    <div className="relative pt-6 pb-6 px-4 text-center rounded-3xl bg-gradient-to-b from-emerald-500/18 via-emerald-500/6 to-transparent border border-emerald-500/20">
+                      <div className="relative w-24 h-24 mx-auto mb-4 flex items-center justify-center">
+                        <motion.div
+                          initial={{ scale: 0.6, opacity: 0.7 }}
+                          animate={{ scale: 1.5, opacity: 0 }}
+                          transition={{ duration: 1.5, repeat: Infinity, ease: 'easeOut' }}
+                          className="absolute inset-0 rounded-full bg-emerald-500/25"
+                        />
+                        <motion.div
+                          initial={{ scale: 0 }}
+                          animate={{ scale: 1 }}
+                          transition={{ type: 'spring', stiffness: 320, damping: 20 }}
+                          className="relative w-20 h-20 rounded-full bg-emerald-500 shadow-lg shadow-emerald-500/35 flex items-center justify-center"
+                        >
+                          <svg
+                            className="w-10 h-10 text-white"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="3"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <motion.path
+                              d="M5 13l4 4L19 7"
+                              initial={{ pathLength: 0 }}
+                              animate={{ pathLength: 1 }}
+                              transition={{ duration: 0.45, delay: 0.18, ease: 'easeOut' }}
+                            />
+                          </svg>
+                        </motion.div>
+                      </div>
+
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/25 text-emerald-600 dark:text-emerald-400 text-xs font-mono font-bold uppercase tracking-wider">
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Received by Recipient
+                      </span>
+                      <h3 className="text-2xl sm:text-3xl font-display font-extrabold text-ink-primary mt-2">
+                        Send Successful!
+                      </h3>
+                      <p className="text-xs sm:text-sm text-ink-muted mt-1">
+                        Delivered at {deliveredInfo.downloadedAt.toLocaleTimeString()}
+                      </p>
+                    </div>
+
+                    <div className="rounded-3xl bg-surface-muted/55 border border-glass-border p-5 space-y-3 text-sm">
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="text-ink-muted text-xs font-mono uppercase">Payload</span>
+                        <span className="font-display font-bold text-ink-primary text-right break-all">
+                          {deliveredInfo.fileName}
+                        </span>
+                      </div>
+                      <div className="border-t border-glass-border/60" />
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-ink-muted font-mono uppercase">Total Size</span>
+                        <span className="font-mono font-bold text-ink-primary">
+                          {formatBytes(totalBytesTarget)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-ink-muted font-mono uppercase">Share Code</span>
+                        <span className="font-mono font-bold text-brand-primary">
+                          #{shareResult.token}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-xs">
+                      <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300 font-medium">
+                        <ShieldCheck className="w-4 h-4 text-emerald-500 flex-shrink-0" />
+                        <span>Recipient downloaded successfully. Server copy will auto-wipe.</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={playSuccessChime}
+                        className="p-2 rounded-xl bg-surface-card border border-glass-border text-ink-secondary hover:text-brand-primary transition-colors flex-shrink-0 cursor-pointer"
+                        title="Replay sound"
+                        aria-label="Replay sound"
+                      >
+                        <Volume2 className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUploadStatus('idle');
+                          setFiles([]);
+                          setProgress(0);
+                          setBytesTransferred(0);
+                          setTotalBytesTarget(0);
+                          setTransferSpeed(0);
+                          setEtaSeconds(null);
+                          setShareResult(null);
+                          setDeliveredInfo(null);
+                          setPartialDownloads(0);
+                          setShareResult(null);
+                        setDeliveredInfo(null);
+                        setPartialDownloads(0);
+                        setTimeLeft(null);
+                          setPassword('');
+                        }}
+                        className="flex-1 liquid-button py-3.5 text-sm"
+                      >
+                        Send More Files
+                      </button>
+                      <Link to="/" className="flex-1 btn-secondary py-3.5 text-sm">
+                        <Home className="w-4 h-4" />
+                        <span>Back to Home</span>
+                      </Link>
+                    </div>
+                  </motion.div>
+                )}
+
+                {uploadStatus === 'success' && shareResult && !deliveredInfo && (
                   <div className="space-y-6">
+                    {partialDownloads > 0 && (
+                      <div className="p-3.5 rounded-2xl bg-emerald-500/12 border border-emerald-500/25 flex items-center justify-between gap-2 text-xs sm:text-sm text-emerald-600 dark:text-emerald-400 font-semibold">
+                        <span className="flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+                          Recipient downloaded {partialDownloads} file{partialDownloads > 1 ? 's' : ''} from this bundle!
+                        </span>
+                      </div>
+                    )}
                     <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
                       <div className="flex items-center gap-3 text-emerald-500">
                         <div className="w-11 h-11 bg-emerald-500/15 rounded-2xl flex items-center justify-center">
@@ -754,6 +943,9 @@ const FileUpload = () => {
                         setTotalBytesTarget(0);
                         setTransferSpeed(0);
                         setEtaSeconds(null);
+                        setShareResult(null);
+                        setDeliveredInfo(null);
+                        setPartialDownloads(0);
                         setTimeLeft(null);
                         setPassword('');
                       }}
