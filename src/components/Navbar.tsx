@@ -227,13 +227,13 @@ export const Navbar = () => {
           </div>
 
           {/* Primary Upload CTA (Unified theme-matched design) */}
-          <Link
+          {/* <Link
             to="/share"
             className="hidden sm:inline-flex items-center gap-2 px-4 py-2 text-sm liquid-button"
           >
             <Upload className="w-4 h-4" />
             <span>Upload</span>
-          </Link>
+          </Link> */}
 
           {/* Mobile Hamburger */}
           <button
