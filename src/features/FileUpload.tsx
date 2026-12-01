@@ -19,6 +19,8 @@ import {
   ClipboardPaste,
   ArrowRight,
   Sparkles,
+  Plus,
+  Layers,
 } from 'lucide-react';
 import { fileApi, API_BASE_URL } from '../utils/api';
 import { formatBytes, formatCountdown, formatEta, formatSpeed } from '../utils/format';
@@ -27,6 +29,7 @@ import { SegmentedRing } from '../components/SegmentedRing';
 import { useToastStore } from '../components/Toast';
 
 const CHUNK_SIZE = 5 * 1024 * 1024; // 5MB
+const MAX_TOTAL_BYTES = 1024 * 1024 * 1024; // 1GB
 
 const FileUpload = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -38,18 +41,26 @@ const FileUpload = () => {
   const otpRefs = useRef<Array<HTMLInputElement | null>>([]);
   const [isDragging, setIsDragging] = useState(false);
 
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [uploadStatus, setUploadStatus] = useState<'idle' | 'uploading' | 'success' | 'error'>('idle');
 
-  // Real-time transfer telemetry
+  // Real-time transfer telemetry across all queued files
   const [progress, setProgress] = useState(0);
   const [bytesTransferred, setBytesTransferred] = useState(0);
+  const [totalBytesTarget, setTotalBytesTarget] = useState(0);
   const [transferSpeed, setTransferSpeed] = useState(0);
   const [etaSeconds, setEtaSeconds] = useState<number | null>(null);
+  const [currentFileLabel, setCurrentFileLabel] = useState('');
+  const [isBundling, setIsBundling] = useState(false);
 
-  const [shareResult, setShareResult] = useState<{ url: string; token: string; expiresAt: string } | null>(null);
+  const [shareResult, setShareResult] = useState<{
+    url: string;
+    token: string;
+    expiresAt: string;
+    fileCount: number;
+  } | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
 
@@ -61,6 +72,7 @@ const FileUpload = () => {
   });
 
   const receiveCode = otpDigits.join('');
+  const totalSelectedBytes = files.reduce((acc, f) => acc + f.size, 0);
 
   useEffect(() => {
     const codeParam = searchParams.get('code');
@@ -83,9 +95,10 @@ const FileUpload = () => {
 
         if (diff <= 0) {
           setUploadStatus('idle');
-          setFile(null);
+          setFiles([]);
           setProgress(0);
           setBytesTransferred(0);
+          setTotalBytesTarget(0);
           setTransferSpeed(0);
           setEtaSeconds(null);
           setShareResult(null);
@@ -103,27 +116,47 @@ const FileUpload = () => {
     };
   }, [uploadStatus, shareResult]);
 
-  const handleSelectedFile = (selected: File) => {
-    if (selected.size > 1024 * 1024 * 1024) {
-      showToast('Maximum file size is 1 GB.', 'error');
-      return;
+  const addSelectedFiles = (incoming: FileList | File[]) => {
+    const incomingArr = Array.from(incoming);
+    if (incomingArr.length === 0) return;
+
+    const existingKeys = new Set(files.map((f) => `${f.name}-${f.size}-${f.lastModified}`));
+    const merged = [...files];
+    let runningBytes = totalSelectedBytes;
+
+    for (const candidate of incomingArr) {
+      const key = `${candidate.name}-${candidate.size}-${candidate.lastModified}`;
+      if (existingKeys.has(key)) continue;
+      if (runningBytes + candidate.size > MAX_TOTAL_BYTES) {
+        showToast('Combined total size cannot exceed 1 GB.', 'error');
+        break;
+      }
+      existingKeys.add(key);
+      merged.push(candidate);
+      runningBytes += candidate.size;
     }
-    setFile(selected);
+
+    setFiles(merged);
     setErrorMessage('');
   };
 
   const onFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      handleSelectedFile(e.target.files[0]);
+    if (e.target.files && e.target.files.length > 0) {
+      addSelectedFiles(e.target.files);
+      e.target.value = '';
     }
   };
 
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setIsDragging(false);
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      handleSelectedFile(e.dataTransfer.files[0]);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      addSelectedFiles(e.dataTransfer.files);
     }
+  };
+
+  const removeFileAt = (index: number) => {
+    setFiles((prev) => prev.filter((_, idx) => idx !== index));
   };
 
   const updateRealtimeTelemetry = (totalUploaded: number, totalSize: number) => {
@@ -158,13 +191,16 @@ const FileUpload = () => {
   };
 
   const startUpload = async () => {
-    if (!file) return;
+    if (files.length === 0) return;
 
+    const batchTotalBytes = files.reduce((acc, f) => acc + f.size, 0);
     setUploadStatus('uploading');
     setProgress(0);
     setBytesTransferred(0);
+    setTotalBytesTarget(batchTotalBytes);
     setTransferSpeed(0);
     setEtaSeconds(null);
+    setIsBundling(false);
     setErrorMessage('');
 
     const now = performance.now();
@@ -176,54 +212,94 @@ const FileUpload = () => {
     };
 
     try {
-      const initRes = await fileApi.initUpload({
-        name: file.name,
-        size: file.size,
-        mime: file.type || 'application/octet-stream',
-      });
-      const { file_id } = initRes.data;
+      let completedBytesAcrossFiles = 0;
+      const uploadedItems: { file_id: string; total_chunks: number }[] = [];
 
-      const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_SIZE));
-      let completedBytes = 0;
+      for (let fIdx = 0; fIdx < files.length; fIdx++) {
+        const currentFile = files[fIdx];
+        setCurrentFileLabel(
+          files.length > 1
+            ? `File ${fIdx + 1} of ${files.length}: ${currentFile.name}`
+            : currentFile.name
+        );
 
-      for (let i = 0; i < totalChunks; i++) {
-        const start = i * CHUNK_SIZE;
-        const end = Math.min(start + CHUNK_SIZE, file.size);
-        const chunk = file.slice(start, end);
-        const chunkBytes = end - start;
-
-        await fileApi.uploadChunk(file_id, i, chunk, (loadedInChunk) => {
-          const cappedChunkLoaded = Math.min(loadedInChunk, chunkBytes);
-          updateRealtimeTelemetry(completedBytes + cappedChunkLoaded, file.size);
+        const initRes = await fileApi.initUpload({
+          name: currentFile.name,
+          size: currentFile.size,
+          mime: currentFile.type || 'application/octet-stream',
         });
+        const { file_id } = initRes.data;
 
-        completedBytes += chunkBytes;
-        updateRealtimeTelemetry(completedBytes, file.size);
+        const totalChunks = Math.max(1, Math.ceil(currentFile.size / CHUNK_SIZE));
+        let completedBytesInFile = 0;
+
+        for (let i = 0; i < totalChunks; i++) {
+          const start = i * CHUNK_SIZE;
+          const end = Math.min(start + CHUNK_SIZE, currentFile.size);
+          const chunk = currentFile.slice(start, end);
+          const chunkBytes = end - start;
+
+          await fileApi.uploadChunk(file_id, i, chunk, (loadedInChunk) => {
+            const cappedChunkLoaded = Math.min(loadedInChunk, chunkBytes);
+            updateRealtimeTelemetry(
+              completedBytesAcrossFiles + completedBytesInFile + cappedChunkLoaded,
+              batchTotalBytes
+            );
+          });
+
+          completedBytesInFile += chunkBytes;
+          updateRealtimeTelemetry(
+            completedBytesAcrossFiles + completedBytesInFile,
+            batchTotalBytes
+          );
+        }
+
+        completedBytesAcrossFiles += currentFile.size;
+        uploadedItems.push({ file_id, total_chunks: totalChunks });
+      }
+
+      setBytesTransferred(batchTotalBytes);
+      setEtaSeconds(0);
+
+      let finalizeData: any;
+      if (uploadedItems.length === 1) {
+        const res = await fileApi.finalizeUpload(uploadedItems[0].file_id, {
+          total_chunks: uploadedItems[0].total_chunks,
+          password: password || undefined,
+          expires_in: 10,
+        });
+        finalizeData = res.data;
+      } else {
+        setIsBundling(true);
+        const res = await fileApi.finalizeBundle({
+          items: uploadedItems,
+          password: password || undefined,
+          expires_in: 10,
+        });
+        finalizeData = res.data;
+        setIsBundling(false);
       }
 
       setProgress(100);
-      setBytesTransferred(file.size);
-      setEtaSeconds(0);
-
-      const finalizeRes = await fileApi.finalizeUpload(file_id, {
-        total_chunks: totalChunks,
-        password: password || undefined,
-        expires_in: 10,
-      });
-
-      const token = finalizeRes.data.share_token;
+      const token = finalizeData.share_token;
       const shareUrl = `${window.location.origin}/share?code=${token}`;
-      const serverExpiresAt = finalizeRes.data.expires_at;
+      const serverExpiresAt = finalizeData.expires_at;
       const expiresAtUTC = serverExpiresAt.endsWith('Z') ? serverExpiresAt : `${serverExpiresAt}Z`;
 
       setShareResult({
         url: shareUrl,
         token,
         expiresAt: expiresAtUTC,
+        fileCount: files.length,
       });
       setUploadStatus('success');
-      showToast('File uploaded and ready to share!');
+      showToast(
+        files.length > 1
+          ? `${files.length} files bundled and ready to share!`
+          : 'File uploaded and ready to share!'
+      );
     } catch (err: any) {
+      setIsBundling(false);
       const msg =
         err.response?.data?.error ||
         err.message ||
@@ -316,26 +392,21 @@ const FileUpload = () => {
     }
   };
 
-  const fileExt = file?.name.includes('.')
-    ? file.name.split('.').pop()?.toUpperCase().slice(0, 5)
-    : 'FILE';
-
   return (
     <div className="pt-28 sm:pt-32 px-4 sm:px-6 pb-16 max-w-4xl mx-auto">
-      {/* Page Title & Quick Capability Strip */}
       <div className="text-center mb-6 sm:mb-8">
         <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-brand-primary/10 border border-brand-primary/20 text-brand-primary text-xs font-mono font-bold uppercase tracking-wider mb-3">
-          <Sparkles className="w-3.5 h-3.5" /> Encrypted Ephemeral Transfer
+          <Sparkles className="w-3.5 h-3.5" /> Single or Multi-File Transfer
         </div>
         <h1 className="text-3xl sm:text-4xl font-display font-bold text-ink-primary">
           Send &amp; Receive Files Instantly
         </h1>
         <div className="flex flex-wrap items-center justify-center gap-2 mt-3 text-xs font-mono text-ink-muted">
           <span className="px-3 py-1 rounded-full bg-surface-card border border-glass-border">
-            Up to 1 GB
+            Multiple Files Supported
           </span>
           <span className="px-3 py-1 rounded-full bg-surface-card border border-glass-border">
-            10-Min Auto Wipe
+            Up to 1 GB Total
           </span>
           <span className="px-3 py-1 rounded-full bg-surface-card border border-glass-border">
             Realtime MB/s Telemetry
@@ -380,7 +451,7 @@ const FileUpload = () => {
                 />
               )}
               <Send className="w-4 h-4 relative z-10" />
-              <span className="relative z-10">Send File</span>
+              <span className="relative z-10">Send Files</span>
             </button>
 
             <button
@@ -420,7 +491,7 @@ const FileUpload = () => {
               >
                 {uploadStatus === 'idle' && (
                   <div className="space-y-6">
-                    {/* Dropzone */}
+                    {/* Multi-File Dropzone */}
                     <div
                       onClick={() => document.getElementById('file-input')?.click()}
                       onDragOver={(e) => {
@@ -429,7 +500,7 @@ const FileUpload = () => {
                       }}
                       onDragLeave={() => setIsDragging(false)}
                       onDrop={handleDrop}
-                      className={`group relative border-2 border-dashed rounded-3xl p-7 sm:p-11 text-center transition-all cursor-pointer ${
+                      className={`group relative border-2 border-dashed rounded-3xl p-6 sm:p-10 text-center transition-all cursor-pointer ${
                         isDragging
                           ? 'border-brand-primary bg-brand-primary/10 scale-[1.01]'
                           : 'border-glass-border hover:border-brand-primary/60'
@@ -443,39 +514,85 @@ const FileUpload = () => {
                       <input
                         id="file-input"
                         type="file"
+                        multiple
                         className="hidden"
                         onChange={onFileChange}
                       />
 
-                      {file ? (
-                        <div className="max-w-md mx-auto rounded-2xl p-4 border border-glass-border shadow-sm flex items-center justify-between gap-3 text-left"
-                             style={{ backgroundColor: 'rgb(var(--bg-card-rgb))' }}
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-12 h-12 rounded-xl bg-brand-primary/12 border border-brand-primary/25 text-brand-primary flex flex-col items-center justify-center flex-shrink-0">
-                              <FileIcon className="w-4 h-4" />
-                              <span className="text-[9px] font-mono font-bold mt-0.5">{fileExt}</span>
+                      {files.length > 0 ? (
+                        <div className="space-y-4 text-left" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-glass-border">
+                            <div className="flex items-center gap-2">
+                              <span className="w-8 h-8 rounded-xl bg-brand-primary/15 text-brand-primary flex items-center justify-center">
+                                <Layers className="w-4 h-4" />
+                              </span>
+                              <div>
+                                <p className="font-display font-bold text-sm text-ink-primary">
+                                  {files.length} {files.length === 1 ? 'File' : 'Files'} Queued
+                                </p>
+                                <p className="text-[11px] font-mono text-ink-muted">
+                                  Total: {formatBytes(totalSelectedBytes)} / 1 GB
+                                </p>
+                              </div>
                             </div>
-                            <div className="min-w-0">
-                              <p className="font-display font-bold text-sm sm:text-base text-ink-primary truncate">
-                                {file.name}
-                              </p>
-                              <p className="text-xs font-mono text-ink-muted">
-                                {formatBytes(file.size)} • {Math.max(1, Math.ceil(file.size / CHUNK_SIZE))} chunk(s)
-                              </p>
+
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => document.getElementById('file-input')?.click()}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-brand-primary/12 text-brand-primary hover:bg-brand-primary/20 transition-colors"
+                              >
+                                <Plus className="w-3.5 h-3.5" /> Add More
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setFiles([])}
+                                className="px-3 py-1.5 rounded-xl text-xs font-semibold text-rose-500 bg-rose-500/10 hover:bg-rose-500/20 transition-colors"
+                              >
+                                Clear All
+                              </button>
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setFile(null);
-                            }}
-                            className="p-2 rounded-xl bg-rose-500/10 text-rose-500 hover:bg-rose-500/20 transition-colors flex-shrink-0"
-                            aria-label="Remove selected file"
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
+
+                          <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                            {files.map((item, idx) => {
+                              const ext = item.name.includes('.')
+                                ? item.name.split('.').pop()?.toUpperCase().slice(0, 5)
+                                : 'FILE';
+                              return (
+                                <div
+                                  key={`${item.name}-${item.size}-${idx}`}
+                                  className="rounded-2xl p-3 border border-glass-border shadow-xs flex items-center justify-between gap-3"
+                                  style={{ backgroundColor: 'rgb(var(--bg-card-rgb))' }}
+                                >
+                                  <div className="flex items-center gap-3 min-w-0">
+                                    <div className="w-10 h-10 rounded-xl bg-brand-primary/12 border border-brand-primary/20 text-brand-primary flex flex-col items-center justify-center flex-shrink-0">
+                                      <FileIcon className="w-3.5 h-3.5" />
+                                      <span className="text-[8px] font-mono font-bold mt-0.5">
+                                        {ext}
+                                      </span>
+                                    </div>
+                                    <div className="min-w-0">
+                                      <p className="font-display font-semibold text-sm text-ink-primary truncate">
+                                        {item.name}
+                                      </p>
+                                      <p className="text-[11px] font-mono text-ink-muted">
+                                        {formatBytes(item.size)}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => removeFileAt(idx)}
+                                    className="p-1.5 rounded-lg text-ink-muted hover:text-rose-500 hover:bg-rose-500/10 transition-colors flex-shrink-0"
+                                    aria-label={`Remove ${item.name}`}
+                                  >
+                                    <X className="w-4 h-4" />
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
                         </div>
                       ) : (
                         <>
@@ -487,13 +604,13 @@ const FileUpload = () => {
                             <Upload className="w-7 h-7" />
                           </motion.div>
                           <p className="text-lg sm:text-xl font-display font-bold text-ink-primary">
-                            Click or Drag &amp; Drop a File Here
+                            Click or Drag &amp; Drop One or Multiple Files
                           </p>
                           <p className="text-xs sm:text-sm text-ink-muted mt-1.5">
-                            Supports documents, media, code &amp; archives up to 1 GB
+                            Select as many files as you need (up to 1 GB combined) into one share code
                           </p>
                           <span className="inline-flex items-center gap-1.5 mt-4 px-4 py-1.5 rounded-full text-xs font-semibold bg-brand-primary/10 text-brand-primary border border-brand-primary/20">
-                            Browse Device Files
+                            Browse Files
                           </span>
                         </>
                       )}
@@ -538,12 +655,18 @@ const FileUpload = () => {
                     </div>
 
                     <button
-                      disabled={!file}
+                      disabled={files.length === 0}
                       onClick={startUpload}
                       className="w-full liquid-button py-4 text-base sm:text-lg disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                     >
                       <Upload className="w-5 h-5" />
-                      <span>{file ? 'Securely Upload File' : 'Select a File to Upload'}</span>
+                      <span>
+                        {files.length === 0
+                          ? 'Select File(s) to Upload'
+                          : files.length === 1
+                          ? 'Securely Upload File'
+                          : `Upload & Bundle ${files.length} Files`}
+                      </span>
                     </button>
                   </div>
                 )}
@@ -555,12 +678,14 @@ const FileUpload = () => {
                       dotCount={34}
                       percentage={progress}
                       centerLabel={`${progress}%`}
-                      centerSublabel={formatSpeed(transferSpeed)}
+                      centerSublabel={isBundling ? 'Bundling ZIP...' : formatSpeed(transferSpeed)}
                     />
 
                     <div>
                       <h3 className="text-lg sm:text-xl font-display font-bold text-ink-primary truncate max-w-md mx-auto">
-                        Uploading {file?.name}
+                        {isBundling
+                          ? `Packing ${files.length} files into secure bundle...`
+                          : currentFileLabel}
                       </h3>
                       <p className="text-xs sm:text-sm text-ink-muted mt-1">
                         Streaming 5 MB chunks &amp; verifying integrity...
@@ -587,7 +712,7 @@ const FileUpload = () => {
                         <div>
                           <div className="text-[11px] font-mono uppercase text-ink-muted">Transferred</div>
                           <div className="font-mono font-bold text-sm text-ink-primary">
-                            {formatBytes(bytesTransferred, 1)} / {formatBytes(file?.size || 0, 1)}
+                            {formatBytes(bytesTransferred, 1)} / {formatBytes(totalBytesTarget, 1)}
                           </div>
                         </div>
                       </div>
@@ -616,7 +741,9 @@ const FileUpload = () => {
                         </div>
                         <div>
                           <h3 className="text-xl sm:text-2xl font-display font-bold text-ink-primary">
-                            File Ready to Share
+                            {shareResult.fileCount > 1
+                              ? `${shareResult.fileCount} Files Ready to Share`
+                              : 'File Ready to Share'}
                           </h3>
                           <p className="text-xs text-ink-muted">
                             Avg speed: {formatSpeed(transferSpeed)}
@@ -667,7 +794,7 @@ const FileUpload = () => {
                             Security Verified
                           </h4>
                           <p className="text-sm text-ink-muted">
-                            Scan the QR code from another device to open the download immediately.
+                            Scan the QR code from another device to download all shared files.
                           </p>
                         </div>
                         <div className="bg-white p-2.5 rounded-2xl flex-shrink-0 shadow-sm border border-slate-200">
@@ -686,9 +813,10 @@ const FileUpload = () => {
                     <button
                       onClick={() => {
                         setUploadStatus('idle');
-                        setFile(null);
+                        setFiles([]);
                         setProgress(0);
                         setBytesTransferred(0);
+                        setTotalBytesTarget(0);
                         setTransferSpeed(0);
                         setEtaSeconds(null);
                         setTimeLeft(null);
@@ -696,7 +824,7 @@ const FileUpload = () => {
                       }}
                       className="w-full py-3.5 rounded-2xl font-semibold text-sm bg-surface-muted hover:bg-glass-white border border-glass-border text-ink-primary transition-colors"
                     >
-                      Upload Another File
+                      Share More Files
                     </button>
                   </div>
                 )}
@@ -738,7 +866,7 @@ const FileUpload = () => {
                   </div>
                   <div>
                     <h3 className="text-2xl sm:text-3xl font-display font-bold text-ink-primary mb-1.5">
-                      Receive a Shared File
+                      Receive Shared Files
                     </h3>
                     <p className="text-sm text-ink-muted">
                       Enter or paste the 6-digit code shared by the sender.
@@ -794,7 +922,7 @@ const FileUpload = () => {
                     disabled={receiveCode.length !== 6}
                     className="w-full liquid-button py-4 text-base sm:text-lg disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                   >
-                    <span>Retrieve File</span>
+                    <span>Retrieve Files</span>
                     <ArrowRight className="w-5 h-5" />
                   </button>
                 </form>

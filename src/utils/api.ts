@@ -47,16 +47,24 @@ export const fileApi = {
     data: { total_chunks: number; password?: string; expires_in?: number; max_downloads?: number }
   ) => api.post(`/files/upload/finalize/${fileId}`, data),
 
+  finalizeBundle: (data: {
+    items: { file_id: string; total_chunks: number }[];
+    password?: string;
+    expires_in?: number;
+    max_downloads?: number;
+  }) => api.post('/files/upload/finalize-bundle', data),
+
   getShareInfo: (token: string) => api.get(`/files/info/${token}`),
 
   downloadFile: (
     token: string,
     password?: string,
-    onDownloadProgress?: (loadedBytes: number, totalBytes?: number) => void
+    onDownloadProgress?: (loadedBytes: number, totalBytes?: number) => void,
+    fileIndex?: number
   ) =>
     api.post(
       `/files/download/${token}`,
-      { password },
+      fileIndex !== undefined ? { password, file_index: fileIndex } : { password },
       {
         responseType: 'blob',
         onDownloadProgress: (progressEvent) => {

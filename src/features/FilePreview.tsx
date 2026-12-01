@@ -12,11 +12,20 @@ import {
   Timer,
   Loader2,
   ArrowLeft,
+  Layers,
+  Archive,
 } from 'lucide-react';
 import { fileApi } from '../utils/api';
 import { formatBytes, formatEta, formatSpeed } from '../utils/format';
 import { SegmentedRing } from '../components/SegmentedRing';
 import { useToastStore } from '../components/Toast';
+
+interface BundleFileItem {
+  index: number;
+  name: string;
+  size: number;
+  mime: string;
+}
 
 const FilePreview = () => {
   const { token } = useParams<{ token: string }>();
@@ -28,6 +37,7 @@ const FilePreview = () => {
   const [loading, setLoading] = useState(true);
 
   const [downloading, setDownloading] = useState(false);
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [dlProgress, setDlProgress] = useState(0);
   const [dlBytes, setDlBytes] = useState(0);
   const [dlSpeed, setDlSpeed] = useState(0);
@@ -51,86 +61,98 @@ const FilePreview = () => {
     }
   }, [token]);
 
-  const handleDownload = useCallback(async () => {
-    if (!token || !info || downloading) return;
-    setDownloading(true);
-    setDlProgress(0);
-    setDlBytes(0);
-    setDlSpeed(0);
-    setDlEta(null);
-    setError('');
+  const triggerDownload = useCallback(
+    async (fileIndex?: number, overrideName?: string, overrideSize?: number) => {
+      if (!token || !info || downloading) return;
+      setDownloading(true);
+      setActiveIndex(fileIndex ?? null);
+      setDlProgress(0);
+      setDlBytes(0);
+      setDlSpeed(0);
+      setDlEta(null);
+      setError('');
 
-    const now = performance.now();
-    dlSpeedRef.current = {
-      startTime: now,
-      lastTime: now,
-      lastBytes: 0,
-      emaSpeed: 0,
-    };
+      const now = performance.now();
+      dlSpeedRef.current = {
+        startTime: now,
+        lastTime: now,
+        lastBytes: 0,
+        emaSpeed: 0,
+      };
 
-    try {
-      const res = await fileApi.downloadFile(token, password, (loaded, total) => {
-        const expectedTotal = total || info.size || 0;
-        const pct =
-          expectedTotal > 0 ? Math.min(99, Math.round((loaded / expectedTotal) * 100)) : 0;
-        setDlBytes(loaded);
-        setDlProgress(pct);
+      try {
+        const res = await fileApi.downloadFile(
+          token,
+          password,
+          (loaded, total) => {
+            const expectedTotal = total || overrideSize || info.size || 0;
+            const pct =
+              expectedTotal > 0 ? Math.min(99, Math.round((loaded / expectedTotal) * 100)) : 0;
+            setDlBytes(loaded);
+            setDlProgress(pct);
 
-        const tNow = performance.now();
-        const st = dlSpeedRef.current;
-        const dtMs = tNow - st.lastTime;
-        if (dtMs >= 150) {
-          const dBytes = Math.max(0, loaded - st.lastBytes);
-          const instant = (dBytes / dtMs) * 1000;
-          const smoothed = st.emaSpeed > 0 ? st.emaSpeed * 0.65 + instant * 0.35 : instant;
-          st.lastTime = tNow;
-          st.lastBytes = loaded;
-          st.emaSpeed = smoothed;
+            const tNow = performance.now();
+            const st = dlSpeedRef.current;
+            const dtMs = tNow - st.lastTime;
+            if (dtMs >= 150) {
+              const dBytes = Math.max(0, loaded - st.lastBytes);
+              const instant = (dBytes / dtMs) * 1000;
+              const smoothed = st.emaSpeed > 0 ? st.emaSpeed * 0.65 + instant * 0.35 : instant;
+              st.lastTime = tNow;
+              st.lastBytes = loaded;
+              st.emaSpeed = smoothed;
 
-          const elapsedSec = Math.max(0.1, (tNow - st.startTime) / 1000);
-          const eff = smoothed > 0 ? smoothed : loaded / elapsedSec;
-          setDlSpeed(eff);
-          if (expectedTotal > 0 && eff > 0) {
-            setDlEta(Math.max(0, expectedTotal - loaded) / eff);
-          }
-        }
-      });
+              const elapsedSec = Math.max(0.1, (tNow - st.startTime) / 1000);
+              const eff = smoothed > 0 ? smoothed : loaded / elapsedSec;
+              setDlSpeed(eff);
+              if (expectedTotal > 0 && eff > 0) {
+                setDlEta(Math.max(0, expectedTotal - loaded) / eff);
+              }
+            }
+          },
+          fileIndex
+        );
 
-      setDlProgress(100);
-      setDlEta(0);
+        setDlProgress(100);
+        setDlEta(0);
 
-      const url = window.URL.createObjectURL(new Blob([res.data]));
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', info.name);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(url);
-      showToast('Download complete!');
-    } catch {
-      const msg = info.requires_password
-        ? 'Invalid password or download failed.'
-        : 'Download failed or file expired.';
-      setError(msg);
-      showToast(msg, 'error');
-    } finally {
-      setDownloading(false);
-    }
-  }, [token, info, password, downloading, showToast]);
+        const targetName = overrideName || info.name;
+        const url = window.URL.createObjectURL(new Blob([res.data]));
+        const link = document.createElement('a');
+        link.href = url;
+        link.setAttribute('download', targetName);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(url);
+        showToast(`Downloaded ${targetName}!`);
+      } catch {
+        const msg = info.requires_password
+          ? 'Invalid password or download failed.'
+          : 'Download failed or file expired.';
+        setError(msg);
+        showToast(msg, 'error');
+      } finally {
+        setDownloading(false);
+        setActiveIndex(null);
+      }
+    },
+    [token, info, password, downloading, showToast]
+  );
 
+  // Auto-download only for single unprotected files; for multi-file bundles show the interactive file list
   useEffect(() => {
-    if (info && !info.requires_password && !loading && !autoTriggeredRef.current) {
+    if (info && !info.requires_password && !info.is_bundle && !loading && !autoTriggeredRef.current) {
       autoTriggeredRef.current = true;
-      handleDownload();
+      triggerDownload();
     }
-  }, [info, loading, handleDownload]);
+  }, [info, loading, triggerDownload]);
 
   if (loading) {
     return (
       <div className="pt-36 px-6 flex flex-col items-center justify-center gap-3 text-ink-muted min-h-[60vh]">
         <Loader2 className="w-9 h-9 animate-spin text-brand-primary" />
-        <p className="text-sm font-medium">Loading file details...</p>
+        <p className="text-sm font-medium">Loading shared file details...</p>
       </div>
     );
   }
@@ -147,6 +169,8 @@ const FilePreview = () => {
       </div>
     );
   }
+
+  const bundleFiles: BundleFileItem[] = info.files || [];
 
   return (
     <div className="pt-28 sm:pt-32 px-4 sm:px-6 pb-16 max-w-2xl mx-auto">
@@ -168,12 +192,14 @@ const FilePreview = () => {
             </div>
           ) : (
             <div className="w-20 h-20 bg-brand-primary/12 border border-brand-primary/25 rounded-3xl flex items-center justify-center mb-4 text-brand-primary">
-              <FileIcon className="w-10 h-10" />
+              {info.is_bundle ? <Layers className="w-10 h-10" /> : <FileIcon className="w-10 h-10" />}
             </div>
           )}
 
           <h2 className="text-xl sm:text-2xl font-display font-bold text-ink-primary break-all mb-2">
-            {info.name}
+            {info.is_bundle
+              ? `${info.file_count} Shared Files Bundle`
+              : info.name}
           </h2>
           <div className="flex flex-wrap justify-center gap-3 text-xs sm:text-sm text-ink-muted font-mono">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-muted border border-glass-border">
@@ -181,7 +207,10 @@ const FilePreview = () => {
             </span>
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-muted border border-glass-border">
               <Clock className="w-3.5 h-3.5 text-brand-secondary" />
-              Expires {new Date(info.expires_at.endsWith('Z') ? info.expires_at : `${info.expires_at}Z`).toLocaleTimeString()}
+              Expires{' '}
+              {new Date(
+                info.expires_at.endsWith('Z') ? info.expires_at : `${info.expires_at}Z`
+              ).toLocaleTimeString()}
             </span>
           </div>
         </div>
@@ -209,6 +238,54 @@ const FilePreview = () => {
               <div className="font-mono font-bold text-xs sm:text-sm text-ink-primary mt-0.5">
                 {formatEta(dlEta)}
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* Bundle Individual Files List */}
+        {info.is_bundle && bundleFiles.length > 0 && (
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between text-xs font-mono uppercase tracking-wider text-ink-muted px-1">
+              <span>Included Files ({bundleFiles.length})</span>
+              <span>ZIP Archive</span>
+            </div>
+            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+              {bundleFiles.map((item) => {
+                const isItemDownloading = downloading && activeIndex === item.index;
+                return (
+                  <div
+                    key={item.index}
+                    className="p-3 rounded-2xl bg-surface-muted/55 border border-glass-border flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-xl bg-brand-primary/12 text-brand-primary flex items-center justify-center flex-shrink-0">
+                        <FileIcon className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-ink-primary truncate">
+                          {item.name}
+                        </p>
+                        <p className="text-[11px] font-mono text-ink-muted">
+                          {formatBytes(item.size, 1)}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={downloading}
+                      onClick={() => triggerDownload(item.index, item.name, item.size)}
+                      className="px-3.5 py-2 rounded-xl text-xs font-semibold pill-action-dark inline-flex items-center gap-1.5 flex-shrink-0 disabled:opacity-50"
+                    >
+                      {isItemDownloading ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Download className="w-3.5 h-3.5" />
+                      )}
+                      <span>Get</span>
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -247,13 +324,17 @@ const FilePreview = () => {
         )}
 
         <button
-          onClick={handleDownload}
+          onClick={() => triggerDownload()}
           disabled={downloading}
           className="w-full liquid-button py-4 text-base sm:text-lg flex items-center justify-center gap-2 disabled:opacity-60"
         >
-          {downloading ? (
+          {downloading && activeIndex === null ? (
             <>
               <Loader2 className="w-5 h-5 animate-spin" /> Downloading ({dlProgress}%)...
+            </>
+          ) : info.is_bundle ? (
+            <>
+              <Archive className="w-5 h-5" /> Download All ({info.file_count} Files .zip)
             </>
           ) : (
             <>
