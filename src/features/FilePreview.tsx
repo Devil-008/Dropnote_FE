@@ -1,35 +1,104 @@
-import { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { useParams, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Download, Lock, File as FileIcon, Clock, HardDrive, ShieldCheck } from 'lucide-react';
+import {
+  Download,
+  Lock,
+  File as FileIcon,
+  Clock,
+  HardDrive,
+  ShieldCheck,
+  Gauge,
+  Timer,
+  Loader2,
+  ArrowLeft,
+} from 'lucide-react';
 import { fileApi } from '../utils/api';
+import { formatBytes, formatEta, formatSpeed } from '../utils/format';
+import { SegmentedRing } from '../components/SegmentedRing';
+import { useToastStore } from '../components/Toast';
 
 const FilePreview = () => {
   const { token } = useParams<{ token: string }>();
+  const showToast = useToastStore((s) => s.showToast);
+
   const [info, setInfo] = useState<any>(null);
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
+  const [downloading, setDownloading] = useState(false);
+  const [dlProgress, setDlProgress] = useState(0);
+  const [dlBytes, setDlBytes] = useState(0);
+  const [dlSpeed, setDlSpeed] = useState(0);
+  const [dlEta, setDlEta] = useState<number | null>(null);
+
+  const autoTriggeredRef = useRef(false);
+  const dlSpeedRef = useRef({
+    startTime: 0,
+    lastTime: 0,
+    lastBytes: 0,
+    emaSpeed: 0,
+  });
+
   useEffect(() => {
     if (token) {
-      fileApi.getShareInfo(token)
-        .then(res => setInfo(res.data))
-        .catch(() => setError('File not found or expired'))
+      fileApi
+        .getShareInfo(token)
+        .then((res) => setInfo(res.data))
+        .catch(() => setError('File not found or has already expired.'))
         .finally(() => setLoading(false));
     }
   }, [token]);
 
-  useEffect(() => {
-    if (info && !info.requires_password && !loading) {
-      handleDownload();
-    }
-  }, [info, loading]);
+  const handleDownload = useCallback(async () => {
+    if (!token || !info || downloading) return;
+    setDownloading(true);
+    setDlProgress(0);
+    setDlBytes(0);
+    setDlSpeed(0);
+    setDlEta(null);
+    setError('');
 
-  const handleDownload = async () => {
-    if (!token) return;
+    const now = performance.now();
+    dlSpeedRef.current = {
+      startTime: now,
+      lastTime: now,
+      lastBytes: 0,
+      emaSpeed: 0,
+    };
+
     try {
-      const res = await fileApi.downloadFile(token, password);
+      const res = await fileApi.downloadFile(token, password, (loaded, total) => {
+        const expectedTotal = total || info.size || 0;
+        const pct =
+          expectedTotal > 0 ? Math.min(99, Math.round((loaded / expectedTotal) * 100)) : 0;
+        setDlBytes(loaded);
+        setDlProgress(pct);
+
+        const tNow = performance.now();
+        const st = dlSpeedRef.current;
+        const dtMs = tNow - st.lastTime;
+        if (dtMs >= 150) {
+          const dBytes = Math.max(0, loaded - st.lastBytes);
+          const instant = (dBytes / dtMs) * 1000;
+          const smoothed = st.emaSpeed > 0 ? st.emaSpeed * 0.65 + instant * 0.35 : instant;
+          st.lastTime = tNow;
+          st.lastBytes = loaded;
+          st.emaSpeed = smoothed;
+
+          const elapsedSec = Math.max(0.1, (tNow - st.startTime) / 1000);
+          const eff = smoothed > 0 ? smoothed : loaded / elapsedSec;
+          setDlSpeed(eff);
+          if (expectedTotal > 0 && eff > 0) {
+            setDlEta(Math.max(0, expectedTotal - loaded) / eff);
+          }
+        }
+      });
+
+      setDlProgress(100);
+      setDlEta(0);
+
       const url = window.URL.createObjectURL(new Blob([res.data]));
       const link = document.createElement('a');
       link.href = url;
@@ -37,65 +106,161 @@ const FilePreview = () => {
       document.body.appendChild(link);
       link.click();
       link.remove();
-    } catch (err) {
-      setError('Invalid password or download failed');
+      window.URL.revokeObjectURL(url);
+      showToast('Download complete!');
+    } catch {
+      const msg = info.requires_password
+        ? 'Invalid password or download failed.'
+        : 'Download failed or file expired.';
+      setError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setDownloading(false);
     }
-  };
+  }, [token, info, password, downloading, showToast]);
 
-  if (loading) return <div className="pt-32 text-center">Loading file info...</div>;
-  if (error) return <div className="pt-32 text-center text-rose-500">{error}</div>;
+  useEffect(() => {
+    if (info && !info.requires_password && !loading && !autoTriggeredRef.current) {
+      autoTriggeredRef.current = true;
+      handleDownload();
+    }
+  }, [info, loading, handleDownload]);
+
+  if (loading) {
+    return (
+      <div className="pt-36 px-6 flex flex-col items-center justify-center gap-3 text-ink-muted min-h-[60vh]">
+        <Loader2 className="w-9 h-9 animate-spin text-brand-primary" />
+        <p className="text-sm font-medium">Loading file details...</p>
+      </div>
+    );
+  }
+
+  if (error && !info) {
+    return (
+      <div className="pt-36 px-6 max-w-md mx-auto text-center space-y-5 min-h-[60vh]">
+        <div className="glass-card p-8 space-y-4">
+          <p className="text-rose-500 font-semibold">{error}</p>
+          <Link to="/share" className="liquid-button inline-flex items-center gap-2 text-sm">
+            <ArrowLeft className="w-4 h-4" /> Back to File Share
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="pt-32 px-6 max-w-2xl mx-auto">
-      <motion.div 
-        initial={{ opacity: 0, y: 20 }}
+    <div className="pt-28 sm:pt-32 px-4 sm:px-6 pb-16 max-w-2xl mx-auto">
+      <motion.div
+        initial={{ opacity: 0, y: 18 }}
         animate={{ opacity: 1, y: 0 }}
-        className="glass-card p-8"
+        className="glass-card p-6 sm:p-8 space-y-6"
       >
-        <div className="flex flex-col items-center text-center mb-8">
-          <div className="w-20 h-20 bg-brand-primary/20 rounded-2xl flex items-center justify-center mb-4">
-            <FileIcon className="text-brand-primary w-10 h-10" />
-          </div>
-          <h2 className="text-2xl font-bold mb-2">{info.name}</h2>
-          <div className="flex gap-4 text-sm text-slate-400">
-            <span className="flex items-center gap-1"><HardDrive className="w-4 h-4" /> {(info.size / (1024 * 1024)).toFixed(2)} MB</span>
-            <span className="flex items-center gap-1"><Clock className="w-4 h-4" /> Expires {new Date(info.expires_at).toLocaleDateString()}</span>
-          </div>
-        </div>
-
-        <div className="space-y-6">
-          <div className="glass-card p-4 flex items-center justify-between bg-emerald-500/5 border-emerald-500/20">
-            <div className="flex items-center gap-3">
-              <ShieldCheck className="text-emerald-500" />
-              <div>
-                <p className="font-bold text-emerald-500 text-sm">Security Verified</p>
-                <p className="text-xs text-slate-400">Scanned and clean</p>
-              </div>
-            </div>
-          </div>
-
-          {info.requires_password && (
-            <div className="space-y-2">
-              <label className="text-sm font-medium flex items-center gap-2">
-                <Lock className="w-4 h-4" /> This file is password protected
-              </label>
-              <input 
-                type="password" 
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter password to download"
-                className="w-full bg-glass-black border border-glass-border rounded-xl px-4 py-3 focus:outline-none focus:border-brand-primary"
+        <div className="flex flex-col items-center text-center">
+          {downloading ? (
+            <div className="mb-4">
+              <SegmentedRing
+                size={168}
+                dotCount={30}
+                percentage={dlProgress}
+                centerLabel={`${dlProgress}%`}
+                centerSublabel={formatSpeed(dlSpeed)}
               />
+            </div>
+          ) : (
+            <div className="w-20 h-20 bg-brand-primary/12 border border-brand-primary/25 rounded-3xl flex items-center justify-center mb-4 text-brand-primary">
+              <FileIcon className="w-10 h-10" />
             </div>
           )}
 
-          <button 
-            onClick={handleDownload}
-            className="w-full liquid-button py-4 text-lg flex items-center justify-center gap-2"
-          >
-            <Download className="w-5 h-5" /> Download File
-          </button>
+          <h2 className="text-xl sm:text-2xl font-display font-bold text-ink-primary break-all mb-2">
+            {info.name}
+          </h2>
+          <div className="flex flex-wrap justify-center gap-3 text-xs sm:text-sm text-ink-muted font-mono">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-muted border border-glass-border">
+              <HardDrive className="w-3.5 h-3.5 text-brand-primary" /> {formatBytes(info.size)}
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-muted border border-glass-border">
+              <Clock className="w-3.5 h-3.5 text-brand-secondary" />
+              Expires {new Date(info.expires_at.endsWith('Z') ? info.expires_at : `${info.expires_at}Z`).toLocaleTimeString()}
+            </span>
+          </div>
         </div>
+
+        {downloading && (
+          <div className="grid grid-cols-3 gap-2.5 text-center">
+            <div className="rounded-2xl bg-surface-muted/60 border border-glass-border p-3">
+              <div className="text-[10px] font-mono uppercase text-ink-muted flex items-center justify-center gap-1">
+                <Gauge className="w-3 h-3 text-brand-primary" /> Speed
+              </div>
+              <div className="font-mono font-bold text-xs sm:text-sm text-ink-primary mt-0.5">
+                {formatSpeed(dlSpeed)}
+              </div>
+            </div>
+            <div className="rounded-2xl bg-surface-muted/60 border border-glass-border p-3">
+              <div className="text-[10px] font-mono uppercase text-ink-muted">Received</div>
+              <div className="font-mono font-bold text-xs sm:text-sm text-ink-primary mt-0.5">
+                {formatBytes(dlBytes, 1)}
+              </div>
+            </div>
+            <div className="rounded-2xl bg-surface-muted/60 border border-glass-border p-3">
+              <div className="text-[10px] font-mono uppercase text-ink-muted flex items-center justify-center gap-1">
+                <Timer className="w-3 h-3 text-emerald-500" /> ETA
+              </div>
+              <div className="font-mono font-bold text-xs sm:text-sm text-ink-primary mt-0.5">
+                {formatEta(dlEta)}
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="p-4 rounded-2xl flex items-center gap-3 bg-emerald-500/10 border border-emerald-500/20">
+          <ShieldCheck className="text-emerald-500 w-5 h-5 flex-shrink-0" />
+          <div>
+            <p className="font-bold text-emerald-600 dark:text-emerald-400 text-sm">
+              Security Verified
+            </p>
+            <p className="text-xs text-ink-muted">
+              Integrity checked &amp; scanned for clean ephemeral transfer.
+            </p>
+          </div>
+        </div>
+
+        {error && (
+          <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-rose-500 text-sm text-center">
+            {error}
+          </div>
+        )}
+
+        {info.requires_password && (
+          <div className="space-y-2">
+            <label className="text-sm font-semibold text-ink-primary flex items-center gap-2">
+              <Lock className="w-4 h-4 text-brand-primary" /> Passcode Required
+            </label>
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Enter password to unlock download"
+              className="w-full bg-glass-black border border-glass-border rounded-2xl px-4 py-3 text-ink-primary placeholder:text-ink-muted focus:outline-none focus:border-brand-primary"
+            />
+          </div>
+        )}
+
+        <button
+          onClick={handleDownload}
+          disabled={downloading}
+          className="w-full liquid-button py-4 text-base sm:text-lg flex items-center justify-center gap-2 disabled:opacity-60"
+        >
+          {downloading ? (
+            <>
+              <Loader2 className="w-5 h-5 animate-spin" /> Downloading ({dlProgress}%)...
+            </>
+          ) : (
+            <>
+              <Download className="w-5 h-5" /> Download File
+            </>
+          )}
+        </button>
       </motion.div>
     </div>
   );

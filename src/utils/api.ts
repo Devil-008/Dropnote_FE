@@ -6,37 +6,96 @@ const api = axios.create({
   baseURL: API_BASE_URL,
 });
 
+const ADMIN_TOKEN_KEY = 'dropnote_admin_token';
+
+export function getAdminToken(): string | null {
+  return sessionStorage.getItem(ADMIN_TOKEN_KEY);
+}
+
+export function setAdminToken(token: string | null) {
+  if (token) {
+    sessionStorage.setItem(ADMIN_TOKEN_KEY, token);
+  } else {
+    sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+  }
+}
+
+function adminHeaders() {
+  const token = getAdminToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 export const fileApi = {
-  initUpload: (data: { name: string; size: number; mime: string }) => 
+  initUpload: (data: { name: string; size: number; mime: string }) =>
     api.post('/files/upload/init', data),
-    
-  uploadChunk: (fileId: string, index: number, chunk: Blob, onProgress: (progress: number) => void) => 
+
+  uploadChunk: (
+    fileId: string,
+    index: number,
+    chunk: Blob,
+    onLoadedBytes: (loadedBytes: number) => void
+  ) =>
     api.post(`/files/upload/chunk/${fileId}?index=${index}`, chunk, {
       headers: { 'Content-Type': 'application/octet-stream' },
       onUploadProgress: (progressEvent) => {
-        if (progressEvent.total) {
-          onProgress(progressEvent.loaded / progressEvent.total);
-        }
-      }
+        onLoadedBytes(progressEvent.loaded);
+      },
     }),
-    
-  finalizeUpload: (fileId: string, data: { total_chunks: number; password?: string; expires_in?: number; max_downloads?: number }) => 
-    api.post(`/files/upload/finalize/${fileId}`, data),
-    
-  getShareInfo: (token: string) => 
-    api.get(`/files/info/${token}`),
-    
-  downloadFile: (token: string, password?: string) => 
-    api.post(`/files/download/${token}`, { password }, { responseType: 'blob' }),
+
+  finalizeUpload: (
+    fileId: string,
+    data: { total_chunks: number; password?: string; expires_in?: number; max_downloads?: number }
+  ) => api.post(`/files/upload/finalize/${fileId}`, data),
+
+  getShareInfo: (token: string) => api.get(`/files/info/${token}`),
+
+  downloadFile: (
+    token: string,
+    password?: string,
+    onDownloadProgress?: (loadedBytes: number, totalBytes?: number) => void
+  ) =>
+    api.post(
+      `/files/download/${token}`,
+      { password },
+      {
+        responseType: 'blob',
+        onDownloadProgress: (progressEvent) => {
+          onDownloadProgress?.(progressEvent.loaded, progressEvent.total);
+        },
+      }
+    ),
 };
 
 export const noteApi = {
-  createNote: () => 
-    api.post('/notes/'),
-  
-  getNote: (token: string) =>
-    api.get(`/notes/${token}`),
+  createNote: () => api.post('/notes/'),
+
+  getNote: (token: string) => api.get(`/notes/${token}`),
+
+  deleteNote: (token: string) => api.delete(`/notes/${token}`),
+};
+
+export const adminApi = {
+  login: (email: string, password: string) =>
+    api.post('/admin/auth', { email, password }),
+
+  getDashboard: () =>
+    api.get('/admin/dashboard', { headers: adminHeaders() }),
+
+  getShares: (search = '') =>
+    api.get('/admin/shares', { params: { search }, headers: adminHeaders() }),
+
+  deleteShare: (shareId: string) =>
+    api.delete(`/admin/shares/${shareId}`, { headers: adminHeaders() }),
+
+  getNotes: (search = '') =>
+    api.get('/admin/notes', { params: { search }, headers: adminHeaders() }),
 
   deleteNote: (token: string) =>
-    api.delete(`/notes/${token}`),
+    api.delete(`/admin/notes/${token}`, { headers: adminHeaders() }),
+
+  cleanStorage: (mode: 'expired' | 'orphans' | 'all') =>
+    api.post('/admin/storage/clean', { mode }, { headers: adminHeaders() }),
+
+  getLogs: () =>
+    api.get('/admin/logs', { headers: adminHeaders() }),
 };
