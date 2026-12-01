@@ -9,7 +9,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { THEMES, useThemeStore } from '../store/useThemeStore';
-import { getWorkspaceLabel, useExitModalStore } from '../store/useExitModalStore';
+import { getWorkspaceLabel, openWorkspaceExitConfirm } from '../store/useConfirmModalStore';
 
 const WORDMARK_LETTERS = ['D', 'r', 'o', 'p', 'N', 'o', 't', 'e'];
 
@@ -17,14 +17,16 @@ export const Footer = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const theme = useThemeStore((s) => s.theme);
-  const openExitPrompt = useExitModalStore((s) => s.openExitPrompt);
   const isDark = THEMES.find((t) => t.id === theme)?.isDark ?? false;
 
   const handleBrandClick = (e: React.MouseEvent) => {
     e.preventDefault();
     const activeWorkspace = getWorkspaceLabel(location.pathname);
     if (activeWorkspace) {
-      openExitPrompt(activeWorkspace);
+      openWorkspaceExitConfirm(activeWorkspace, () => {
+        navigate('/');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
       return;
     }
     if (location.pathname !== '/') {

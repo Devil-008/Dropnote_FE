@@ -29,6 +29,7 @@ import { adminApi, getAdminToken, setAdminToken } from '../utils/api';
 import { formatBytes } from '../utils/format';
 import { SegmentedRing } from '../components/SegmentedRing';
 import { useToastStore } from '../components/Toast';
+import { useConfirmModalStore } from '../store/useConfirmModalStore';
 
 type AdminTab = 'overview' | 'shares' | 'notes' | 'cleanup';
 
@@ -41,6 +42,7 @@ const CATEGORY_META = [
 
 const AdminPanel = () => {
   const showToast = useToastStore((s) => s.showToast);
+  const openConfirm = useConfirmModalStore((s) => s.openConfirm);
 
   const [authed, setAuthed] = useState<boolean>(() => Boolean(getAdminToken()));
   const [email, setEmail] = useState('');
@@ -58,7 +60,6 @@ const AdminPanel = () => {
   const [shareSearch, setShareSearch] = useState('');
   const [noteSearch, setNoteSearch] = useState('');
   const [cleaningMode, setCleaningMode] = useState<string | null>(null);
-  const [confirmWipeAll, setConfirmWipeAll] = useState(false);
 
   const handleLogout = useCallback(() => {
     setAdminToken(null);
@@ -118,24 +119,46 @@ const AdminPanel = () => {
     }
   };
 
-  const handleDeleteShare = async (shareId: string, name: string) => {
-    try {
-      await adminApi.deleteShare(shareId);
-      showToast(`Deleted "${name}"`);
-      fetchAllData();
-    } catch {
-      showToast('Failed to delete share.', 'error');
-    }
+  const handleDeleteShare = (shareId: string, name: string) => {
+    openConfirm({
+      title: 'Delete Shared File?',
+      subtitle: 'Admin Action',
+      message: `Permanently delete "${name}" and its share link from disk? Recipients will no longer be able to download it.`,
+      confirmLabel: 'Delete Share',
+      cancelLabel: 'Cancel',
+      variant: 'danger',
+      icon: 'delete',
+      onConfirm: async () => {
+        try {
+          await adminApi.deleteShare(shareId);
+          showToast(`Deleted "${name}"`);
+          fetchAllData();
+        } catch {
+          showToast('Failed to delete share.', 'error');
+        }
+      },
+    });
   };
 
-  const handleDeleteNote = async (token: string) => {
-    try {
-      await adminApi.deleteNote(token);
-      showToast(`Deleted note room ${token}`);
-      fetchAllData();
-    } catch {
-      showToast('Failed to delete note.', 'error');
-    }
+  const handleDeleteNote = (token: string) => {
+    openConfirm({
+      title: 'Close Note Room?',
+      subtitle: `Room #${token}`,
+      message: `Permanently delete live notepad room #${token}? Connected collaborators will be disconnected immediately.`,
+      confirmLabel: 'Close Room',
+      cancelLabel: 'Cancel',
+      variant: 'danger',
+      icon: 'delete',
+      onConfirm: async () => {
+        try {
+          await adminApi.deleteNote(token);
+          showToast(`Deleted note room ${token}`);
+          fetchAllData();
+        } catch {
+          showToast('Failed to delete note.', 'error');
+        }
+      },
+    });
   };
 
   const handleCleanStorage = async (mode: 'expired' | 'orphans' | 'all') => {
@@ -143,7 +166,6 @@ const AdminPanel = () => {
     try {
       const res = await adminApi.cleanStorage(mode);
       showToast(res.data.message || 'Storage cleaned successfully.');
-      setConfirmWipeAll(false);
       fetchAllData();
     } catch (err: any) {
       showToast(err.response?.data?.error || 'Cleanup failed.', 'error');
@@ -794,30 +816,26 @@ const AdminPanel = () => {
                   </p>
                 </div>
 
-                {!confirmWipeAll ? (
-                  <button
-                    onClick={() => setConfirmWipeAll(true)}
-                    className="py-2.5 px-4 rounded-xl bg-rose-500/15 text-rose-500 hover:bg-rose-500/25 font-bold text-xs uppercase tracking-wider transition-colors"
-                  >
-                    Wipe All Storage
-                  </button>
-                ) : (
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => handleCleanStorage('all')}
-                      disabled={cleaningMode !== null}
-                      className="flex-1 py-2.5 px-3 rounded-xl bg-rose-600 text-white font-bold text-xs uppercase"
-                    >
-                      {cleaningMode === 'all' ? 'Wiping...' : 'Confirm Wipe'}
-                    </button>
-                    <button
-                      onClick={() => setConfirmWipeAll(false)}
-                      className="px-3 py-2.5 rounded-xl bg-surface-muted text-ink-primary text-xs font-semibold"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                )}
+                <button
+                  type="button"
+                  disabled={cleaningMode !== null}
+                  onClick={() =>
+                    openConfirm({
+                      title: 'Wipe All Storage?',
+                      subtitle: 'Irreversible Admin Action',
+                      message:
+                        'This will permanently delete ALL files, active shares, and QR codes on disk immediately. This cannot be undone.',
+                      confirmLabel: 'Wipe All Storage',
+                      cancelLabel: 'Cancel',
+                      variant: 'danger',
+                      icon: 'warning',
+                      onConfirm: () => handleCleanStorage('all'),
+                    })
+                  }
+                  className="py-2.5 px-4 rounded-xl bg-rose-500/15 text-rose-500 hover:bg-rose-500/25 font-bold text-xs uppercase tracking-wider transition-colors disabled:opacity-50"
+                >
+                  {cleaningMode === 'all' ? 'Wiping...' : 'Wipe All Storage'}
+                </button>
               </div>
             </div>
 

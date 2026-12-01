@@ -14,7 +14,7 @@ import {
   MonitorUp,
 } from 'lucide-react';
 import { THEMES, useThemeStore } from '../store/useThemeStore';
-import { getWorkspaceLabel, useExitModalStore } from '../store/useExitModalStore';
+import { getWorkspaceLabel, openWorkspaceExitConfirm } from '../store/useConfirmModalStore';
 
 const NAV_ITEMS = [
   { label: 'Home', path: '/', icon: Home },
@@ -28,7 +28,6 @@ export const Navbar = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { theme, setTheme } = useThemeStore();
-  const openExitPrompt = useExitModalStore((s) => s.openExitPrompt);
   const [themeOpen, setThemeOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -52,7 +51,10 @@ export const Navbar = () => {
     setMobileOpen(false);
     const activeWorkspace = getWorkspaceLabel(location.pathname);
     if (activeWorkspace) {
-      openExitPrompt(activeWorkspace);
+      openWorkspaceExitConfirm(activeWorkspace, () => {
+        navigate('/');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
       return;
     }
     if (location.pathname !== '/') {

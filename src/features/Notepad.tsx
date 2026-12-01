@@ -26,11 +26,13 @@ import {
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { useToastStore } from '../components/Toast';
+import { useConfirmModalStore } from '../store/useConfirmModalStore';
 
 const Notepad = () => {
   const { token } = useParams<{ token: string }>();
   const navigate = useNavigate();
   const showToast = useToastStore((s) => s.showToast);
+  const openConfirm = useConfirmModalStore((s) => s.openConfirm);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -223,29 +225,33 @@ const Notepad = () => {
     }
   };
 
-  const handleDelete = async () => {
+  const handleDelete = () => {
     if (!token) return;
-    if (
-      !window.confirm(
-        'Are you sure you want to delete this notepad? All content will be lost permanently for everyone.'
-      )
-    ) {
-      return;
-    }
-
-    setIsDeleting(true);
-    try {
-      await noteApi.deleteNote(token);
-      if (socketRef.current) {
-        socketRef.current.emit('delete_note_broadcast', { token });
-      }
-      showToast('Notepad deleted.');
-      navigate('/notes');
-    } catch (err) {
-      console.error('Failed to delete note:', err);
-      showToast('Could not delete the note. Please try again.', 'error');
-      setIsDeleting(false);
-    }
+    openConfirm({
+      title: 'Delete Live Notepad?',
+      subtitle: `Room #${token}`,
+      message:
+        'Are you sure you want to delete this notepad? All content will be lost permanently for everyone.',
+      confirmLabel: 'Delete Note',
+      cancelLabel: 'Keep Note',
+      variant: 'danger',
+      icon: 'delete',
+      onConfirm: async () => {
+        setIsDeleting(true);
+        try {
+          await noteApi.deleteNote(token);
+          if (socketRef.current) {
+            socketRef.current.emit('delete_note_broadcast', { token });
+          }
+          showToast('Notepad deleted.');
+          navigate('/notes');
+        } catch (err) {
+          console.error('Failed to delete note:', err);
+          showToast('Could not delete the note. Please try again.', 'error');
+          setIsDeleting(false);
+        }
+      },
+    });
   };
 
   if (loading) {
