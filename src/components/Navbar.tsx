@@ -14,6 +14,7 @@ import {
   MonitorUp,
 } from 'lucide-react';
 import { THEMES, useThemeStore } from '../store/useThemeStore';
+import { getWorkspaceLabel, useExitModalStore } from '../store/useExitModalStore';
 
 const NAV_ITEMS = [
   { label: 'Home', path: '/', icon: Home },
@@ -27,6 +28,7 @@ export const Navbar = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { theme, setTheme } = useThemeStore();
+  const openExitPrompt = useExitModalStore((s) => s.openExitPrompt);
   const [themeOpen, setThemeOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -44,6 +46,20 @@ export const Navbar = () => {
   useEffect(() => {
     setMobileOpen(false);
   }, [location.pathname, location.hash]);
+
+  const handleBrandClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+    setMobileOpen(false);
+    const activeWorkspace = getWorkspaceLabel(location.pathname);
+    if (activeWorkspace) {
+      openExitPrompt(activeWorkspace);
+      return;
+    }
+    if (location.pathname !== '/') {
+      navigate('/');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const handleNavClick = (path: string) => {
     if (path === '/#faqs') {
@@ -77,7 +93,11 @@ export const Navbar = () => {
         style={{ backgroundColor: 'rgba(var(--bg-header-rgb), 0.82)' }}
       >
         {/* Brand Logo */}
-        <Link to="/" className="flex items-center gap-2.5 group flex-shrink-0">
+        <Link
+          to="/"
+          onClick={handleBrandClick}
+          className="flex items-center gap-2.5 group flex-shrink-0"
+        >
           <div className="w-9 h-9 rounded-xl bg-brand-primary/15 border border-brand-primary/25 flex items-center justify-center text-brand-primary group-hover:scale-105 transition-transform">
             <Zap className="w-5 h-5 fill-current" />
           </div>
@@ -206,10 +226,10 @@ export const Navbar = () => {
             </AnimatePresence>
           </div>
 
-          {/* Primary Upload Pill CTA (like reference top-right Upload button) */}
+          {/* Primary Upload CTA (Unified theme-matched design) */}
           <Link
             to="/share"
-            className="hidden sm:inline-flex items-center gap-2 px-4 py-2 text-sm pill-action-dark shadow-sm"
+            className="hidden sm:inline-flex items-center gap-2 px-4 py-2 text-sm liquid-button"
           >
             <Upload className="w-4 h-4" />
             <span>Upload</span>

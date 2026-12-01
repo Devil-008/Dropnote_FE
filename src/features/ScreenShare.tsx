@@ -76,9 +76,14 @@ const ScreenShare = () => {
   const viewerPeerRef = useRef<RTCPeerConnection | null>(null);
   const pendingIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
   const roomTokenRef = useRef<string>(roomToken);
+  const modeRef = useRef<'lobby' | 'presenting' | 'viewing'>(mode);
   roomTokenRef.current = roomToken;
+  modeRef.current = mode;
 
   const cleanupMediaAndConnections = useCallback(() => {
+    if (modeRef.current === 'presenting' && socketRef.current && roomTokenRef.current) {
+      socketRef.current.emit('screen_stop', { token: roomTokenRef.current });
+    }
     presenterPeersRef.current.forEach((pc) => pc.close());
     presenterPeersRef.current.clear();
 

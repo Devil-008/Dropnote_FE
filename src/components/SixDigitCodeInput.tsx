@@ -122,9 +122,9 @@ export const SixDigitCodeInput: React.FC<SixDigitCodeInputProps> = ({
         <button
           type="button"
           onClick={handlePasteButton}
-          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-surface-muted border border-glass-border text-ink-secondary hover:text-ink-primary transition-colors cursor-pointer"
+          className="px-3.5 py-1.5 text-xs btn-secondary"
         >
-          <ClipboardPaste className="w-3.5 h-3.5" /> Paste Code
+          <ClipboardPaste className="w-3.5 h-3.5 text-brand-primary" /> Paste Code
         </button>
         {value.length > 0 && (
           <button

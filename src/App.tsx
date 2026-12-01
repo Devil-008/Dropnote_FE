@@ -4,6 +4,7 @@ import { Loader2 } from 'lucide-react';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { ToastContainer } from './components/Toast';
+import { ExitConfirmModal } from './components/ExitConfirmModal';
 import { RouteSeo } from './utils/seo';
 import { useThemeStore } from './store/useThemeStore';
 import Home from './features/Home';
@@ -49,6 +50,7 @@ const App = () => {
         </main>
         <Footer />
         <ToastContainer />
+        <ExitConfirmModal />
       </div>
     </Router>
   );

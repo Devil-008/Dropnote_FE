@@ -11,7 +11,7 @@
   --bg-base-rgb: 244 245 251;
   --bg-card-rgb: 255 255 255;
   --bg-muted-rgb: 235 236 248;
-  --bg-pill-rgb: 15 23 42;
+  --bg-pill-rgb: 99 102 241;
   --bg-header-rgb: 215 212 255;
 
   --text-primary-rgb: 15 23 42;
@@ -45,7 +45,7 @@
   --bg-base-rgb: 241 247 253;
   --bg-card-rgb: 255 255 255;
   --bg-muted-rgb: 226 240 252;
-  --bg-pill-rgb: 12 74 110;
+  --bg-pill-rgb: 2 132 199;
   --bg-header-rgb: 207 234 252;
 
   --text-primary-rgb: 15 23 42;
@@ -212,8 +212,9 @@
     border-radius: 26px;
   }
 
-  .liquid-button {
-    @apply relative overflow-hidden px-6 py-2.5 rounded-2xl font-semibold transition-all duration-300 cursor-pointer;
+  .liquid-button,
+  .pill-action-dark {
+    @apply relative overflow-hidden px-5 py-2.5 rounded-2xl font-semibold transition-all duration-300 cursor-pointer inline-flex items-center justify-center gap-2;
     font-family: 'Space Grotesk', sans-serif;
     color: var(--cta-text);
     background: linear-gradient(
@@ -224,24 +225,28 @@
     box-shadow: 0 10px 24px -8px rgba(var(--brand-primary-rgb), 0.48);
   }
 
-  .liquid-button:hover:not(:disabled) {
+  .liquid-button:hover:not(:disabled),
+  .pill-action-dark:hover:not(:disabled) {
     transform: translateY(-1px) scale(1.015);
     box-shadow: 0 14px 30px -6px rgba(var(--brand-primary-rgb), 0.58);
   }
 
-  .liquid-button:active:not(:disabled) {
+  .liquid-button:active:not(:disabled),
+  .pill-action-dark:active:not(:disabled) {
     transform: translateY(0) scale(0.99);
   }
 
-  .pill-action-dark {
-    background-color: rgb(var(--bg-pill-rgb));
-    color: var(--pill-active-text);
-    @apply rounded-full font-semibold transition-all duration-200;
+  .btn-secondary {
+    @apply relative overflow-hidden px-5 py-2.5 rounded-2xl font-semibold transition-all duration-300 cursor-pointer inline-flex items-center justify-center gap-2 border border-glass-border shadow-sm;
+    font-family: 'Space Grotesk', sans-serif;
+    background-color: rgb(var(--bg-card-rgb));
+    color: rgb(var(--text-primary-rgb));
   }
 
-  .pill-action-dark:hover:not(:disabled) {
-    opacity: 0.92;
+  .btn-secondary:hover:not(:disabled) {
     transform: translateY(-1px);
+    border-color: rgba(var(--brand-primary-rgb), 0.48);
+    color: rgb(var(--brand-primary-rgb));
   }
 }
 

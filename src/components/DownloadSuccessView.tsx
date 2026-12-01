@@ -192,7 +192,7 @@ export const DownloadSuccessView: React.FC<DownloadSuccessViewProps> = ({
 
           <Link
             to="/share"
-            className="flex-1 py-3.5 px-5 rounded-2xl text-sm font-semibold bg-surface-muted border border-glass-border text-ink-primary hover:border-brand-primary/40 transition-colors inline-flex items-center justify-center gap-2"
+            className="flex-1 py-3.5 px-5 text-sm btn-secondary"
           >
             <Share2 className="w-4 h-4 text-brand-primary" />
             <span>Share Your Files</span>

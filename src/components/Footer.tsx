@@ -9,6 +9,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { THEMES, useThemeStore } from '../store/useThemeStore';
+import { getWorkspaceLabel, useExitModalStore } from '../store/useExitModalStore';
 
 const WORDMARK_LETTERS = ['D', 'r', 'o', 'p', 'N', 'o', 't', 'e'];
 
@@ -16,7 +17,21 @@ export const Footer = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const theme = useThemeStore((s) => s.theme);
+  const openExitPrompt = useExitModalStore((s) => s.openExitPrompt);
   const isDark = THEMES.find((t) => t.id === theme)?.isDark ?? false;
+
+  const handleBrandClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const activeWorkspace = getWorkspaceLabel(location.pathname);
+    if (activeWorkspace) {
+      openExitPrompt(activeWorkspace);
+      return;
+    }
+    if (location.pathname !== '/') {
+      navigate('/');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const handleFaqLink = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -54,7 +69,11 @@ export const Footer = () => {
             transition={{ duration: 0.45 }}
             className="lg:col-span-5 space-y-5"
           >
-            <Link to="/" className="inline-flex items-center gap-2.5 group">
+            <Link
+              to="/"
+              onClick={handleBrandClick}
+              className="inline-flex items-center gap-2.5 group"
+            >
               <div className="w-10 h-10 rounded-2xl bg-brand-primary/15 border border-brand-primary/25 flex items-center justify-center text-brand-primary group-hover:scale-105 transition-transform">
                 <Zap className="w-5 h-5 fill-current" />
               </div>
@@ -197,7 +216,7 @@ export const Footer = () => {
             <button
               type="button"
               onClick={scrollToTop}
-              className="self-start inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold bg-surface-card border border-glass-border text-ink-primary hover:border-brand-primary/50 hover:-translate-y-0.5 transition-all shadow-xs"
+              className="self-start btn-secondary px-4 py-2 text-xs"
             >
               <span>Back to Top</span>
               <ArrowUp className="w-3.5 h-3.5 text-brand-primary" />

@@ -135,7 +135,7 @@ const Home = () => {
 
           <Link
             to="/notes"
-            className="w-full sm:w-auto px-7 py-3.5 rounded-2xl text-sm sm:text-base font-semibold bg-surface-card border border-glass-border text-ink-primary hover:border-brand-primary/40 transition-all inline-flex items-center justify-center gap-2.5 shadow-sm"
+            className="w-full sm:w-auto btn-secondary px-7 py-3.5 text-sm sm:text-base"
           >
             <FileText className="w-4 h-4 text-brand-secondary" />
             <span>Open Live Notepad</span>
@@ -143,7 +143,7 @@ const Home = () => {
 
           <Link
             to="/screen"
-            className="w-full sm:w-auto px-7 py-3.5 rounded-2xl text-sm sm:text-base font-semibold bg-surface-card border border-glass-border text-ink-primary hover:border-brand-primary/40 transition-all inline-flex items-center justify-center gap-2.5 shadow-sm"
+            className="w-full sm:w-auto btn-secondary px-7 py-3.5 text-sm sm:text-base"
           >
             <MonitorUp className="w-4 h-4 text-brand-accent" />
             <span>Screen Share</span>
@@ -156,7 +156,7 @@ const Home = () => {
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.55, delay: 0.32 }}
-          className="mt-6 inline-flex items-center gap-2 p-1.5 pl-4 rounded-full bg-surface-card/90 border border-glass-border shadow-sm max-w-full"
+          className="mt-6 inline-flex items-center gap-2 p-1.5 pl-4 rounded-3xl bg-surface-card/90 border border-glass-border shadow-sm max-w-full"
         >
           <Download className="w-4 h-4 text-ink-muted flex-shrink-0" />
           <input
@@ -172,7 +172,7 @@ const Home = () => {
           <button
             type="submit"
             disabled={quickCode.length !== 6}
-            className="px-4 py-1.5 text-xs sm:text-sm pill-action-dark disabled:opacity-40 disabled:cursor-not-allowed"
+            className="px-4 py-1.5 text-xs sm:text-sm liquid-button disabled:opacity-40 disabled:cursor-not-allowed"
           >
             Receive
           </button>
@@ -203,7 +203,7 @@ const Home = () => {
               </div>
               <Link
                 to="/share"
-                className="self-start sm:self-auto px-4 py-2 rounded-full text-xs font-semibold pill-action-dark inline-flex items-center gap-1.5 flex-shrink-0"
+                className="self-start sm:self-auto px-4 py-2 text-xs liquid-button flex-shrink-0"
               >
                 Start Upload <ArrowRight className="w-3.5 h-3.5" />
               </Link>
@@ -378,7 +378,7 @@ const Home = () => {
               </span>
               <Link
                 to="/screen"
-                className="ml-auto sm:ml-2 px-5 py-2 rounded-full text-xs sm:text-sm pill-action-dark inline-flex items-center gap-1.5"
+                className="ml-auto sm:ml-2 px-5 py-2 text-xs sm:text-sm liquid-button"
               >
                 <span>Try Screen Share</span>
                 <ArrowRight className="w-3.5 h-3.5" />

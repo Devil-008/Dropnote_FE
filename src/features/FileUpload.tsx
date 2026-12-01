@@ -757,7 +757,7 @@ const FileUpload = () => {
                         setTimeLeft(null);
                         setPassword('');
                       }}
-                      className="w-full py-3.5 rounded-2xl font-semibold text-sm bg-surface-muted hover:bg-glass-white border border-glass-border text-ink-primary transition-colors"
+                      className="w-full py-3.5 text-sm btn-secondary"
                     >
                       Share More Files
                     </button>
