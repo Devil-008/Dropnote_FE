@@ -16,6 +16,10 @@ import {
   QrCode,
   Sparkles,
   Download,
+  MonitorUp,
+  Pencil,
+  Highlighter,
+  Type,
 } from 'lucide-react';
 import { SegmentedRing } from '../components/SegmentedRing';
 import { FaqSection } from '../components/FaqSection';
@@ -138,6 +142,14 @@ const Home = () => {
           >
             <FileText className="w-4 h-4 text-brand-secondary" />
             <span>Open Live Notepad</span>
+          </Link>
+
+          <Link
+            to="/screen"
+            className="w-full sm:w-auto px-7 py-3.5 rounded-2xl text-sm sm:text-base font-semibold bg-surface-card border border-glass-border text-ink-primary hover:border-brand-primary/40 transition-all inline-flex items-center justify-center gap-2.5 shadow-sm"
+          >
+            <MonitorUp className="w-4 h-4 text-brand-accent" />
+            <span>Screen Share</span>
           </Link>
         </motion.div>
 
@@ -338,6 +350,106 @@ const Home = () => {
             </div>
           </motion.div>
         </div>
+
+        {/* Screen Share & Live Paint Intro Banner */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.2 }}
+          transition={{ duration: 0.5 }}
+          className="mt-6 glass-card p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center"
+        >
+          <div className="lg:col-span-7 space-y-4">
+            <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-brand-primary font-semibold">
+              <MonitorUp className="w-4 h-4" /> P2P WebRTC Screen Share
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-display font-bold text-ink-primary">
+              Present Live &amp; Annotate Right Over Your Screen
+            </h2>
+            <p className="text-sm sm:text-base text-ink-muted leading-relaxed max-w-2xl">
+              Share any window or tab directly peer-to-peer with a 6-digit code—and highlight key areas with colored pencils, markers, arrows, laser pointer, or live text notes.
+            </p>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-rose-500/12 text-rose-500">
+                <Pencil className="w-3.5 h-3.5" /> Color Pencils
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-amber-500/12 text-amber-600 dark:text-amber-400">
+                <Highlighter className="w-3.5 h-3.5" /> Highlighter
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-brand-primary/12 text-brand-primary">
+                <Type className="w-3.5 h-3.5" /> Write Text
+              </span>
+              <Link
+                to="/screen"
+                className="ml-auto sm:ml-2 px-5 py-2 rounded-full text-xs sm:text-sm pill-action-dark inline-flex items-center gap-1.5"
+              >
+                <span>Try Screen Share</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          </div>
+
+          {/* Mini Annotated Screen Preview (Theme-adaptive like Live Notepad Rooms) */}
+          <div className="lg:col-span-5">
+            <div className="relative rounded-2xl bg-surface-muted/65 border border-glass-border p-4 overflow-hidden">
+              <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-glass-border">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-surface-card border border-glass-border">
+                  <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+                  <span className="text-[10px] font-mono text-rose-500 uppercase font-bold">
+                    Live #482910
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-surface-card border border-glass-border">
+                  {['#f43f5e', '#6366f1', '#10b981', '#f59e0b'].map((hex) => (
+                    <span
+                      key={hex}
+                      className="w-2.5 h-2.5 rounded-full"
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div className="relative h-28 rounded-xl bg-surface-card/90 border border-glass-border p-3 flex flex-col justify-between overflow-hidden shadow-xs">
+                <div className="space-y-2">
+                  <div className="h-2.5 w-2/3 rounded-full bg-brand-primary/15" />
+                  <div className="h-2.5 w-1/2 rounded-full bg-surface-muted" />
+                </div>
+
+                {/* Animated Highlighter & Pencil Strokes */}
+                <svg
+                  className="absolute inset-0 w-full h-full pointer-events-none"
+                  viewBox="0 0 320 112"
+                  fill="none"
+                >
+                  <motion.path
+                    d="M 28 74 Q 110 48 215 66"
+                    stroke="#f59e0b"
+                    strokeOpacity="0.45"
+                    strokeWidth="12"
+                    strokeLinecap="round"
+                    initial={{ pathLength: 0 }}
+                    animate={{ pathLength: [0, 1, 1] }}
+                    transition={{ repeat: Infinity, duration: 3.5, times: [0, 0.45, 1] }}
+                  />
+                  <motion.path
+                    d="M 40 42 C 95 22, 165 28, 235 45"
+                    stroke="#f43f5e"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    initial={{ pathLength: 0 }}
+                    animate={{ pathLength: [0, 1, 1] }}
+                    transition={{ repeat: Infinity, duration: 3.5, delay: 0.4, times: [0, 0.45, 1] }}
+                  />
+                </svg>
+
+                <div className="relative z-10 self-end px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-300 text-[11px] font-bold">
+                  Look here ✓
+                </div>
+              </div>
+            </div>
+          </div>
+        </motion.div>
       </section>
 
       {/* How It Works Section */}
