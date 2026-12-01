@@ -1,89 +1,258 @@
-import { Link } from 'react-router-dom';
-import { Zap, ShieldCheck, Clock, Lock } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import {
+  Zap,
+  ArrowUpRight,
+  ArrowUp,
+  ShieldCheck,
+  Clock,
+  Lock,
+} from 'lucide-react';
+import { THEMES, useThemeStore } from '../store/useThemeStore';
+
+const WORDMARK_TEXT = 'DropNote';
 
 export const Footer = () => {
-  const scrollToFaqs = () => {
-    const el = document.getElementById('faqs');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth' });
+  const location = useLocation();
+  const navigate = useNavigate();
+  const theme = useThemeStore((s) => s.theme);
+  const isDark = THEMES.find((t) => t.id === theme)?.isDark ?? false;
+
+  const handleFaqLink = (e: React.MouseEvent) => {
+    e.preventDefault();
+    if (location.pathname !== '/') {
+      navigate('/');
+      setTimeout(() => {
+        document.getElementById('faqs')?.scrollIntoView({ behavior: 'smooth' });
+      }, 140);
+    } else {
+      document.getElementById('faqs')?.scrollIntoView({ behavior: 'smooth' });
     }
   };
 
+  const scrollToTop = () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   return (
-    <footer className="mt-20 border-t border-glass-border bg-surface-card/60 backdrop-blur-xl">
-      <div className="max-w-7xl mx-auto px-6 py-12">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-10">
-          {/* Brand Summary */}
-          <div className="md:col-span-2 space-y-4">
-            <Link to="/" className="inline-flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-brand-primary/15 border border-brand-primary/25 flex items-center justify-center text-brand-primary">
+    <footer
+      className="relative mt-24 border-t border-glass-border overflow-hidden transition-colors duration-300"
+      style={{
+        background:
+          'linear-gradient(180deg, rgba(var(--bg-card-rgb), 0.72) 0%, rgba(var(--bg-header-rgb), 0.48) 100%)',
+        backdropFilter: 'blur(24px)',
+      }}
+    >
+      {/* Top 4-Column SaaS Grid */}
+      <div className="max-w-7xl mx-auto px-5 sm:px-8 pt-14 sm:pt-16 pb-8">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10 lg:gap-8">
+          {/* Col 1: Brand & Pitch */}
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ duration: 0.45 }}
+            className="lg:col-span-5 space-y-5"
+          >
+            <Link to="/" className="inline-flex items-center gap-2.5 group">
+              <div className="w-10 h-10 rounded-2xl bg-brand-primary/15 border border-brand-primary/25 flex items-center justify-center text-brand-primary group-hover:scale-105 transition-transform">
                 <Zap className="w-5 h-5 fill-current" />
               </div>
-              <span className="font-display font-bold text-xl text-ink-primary">
+              <span className="font-display font-bold text-2xl text-ink-primary">
                 Drop<span className="text-brand-primary">Note</span>
               </span>
             </Link>
-            <p className="text-sm text-ink-muted max-w-md leading-relaxed">
-              Instant, zero-account ephemeral file sharing and real-time collaborative workspaces. Built for speed, privacy, and automatic self-destruction.
+
+            <p className="text-sm sm:text-base text-ink-muted max-w-sm leading-relaxed">
+              Effortless, zero-account ephemeral transfers and{' '}
+              <span
+                className="italic text-ink-primary font-normal text-lg"
+                style={{ fontFamily: '"Instrument Serif", Georgia, serif' }}
+              >
+                realtime
+              </span>{' '}
+              collaborative workspaces—built to disappear cleanly when you are done.
             </p>
-            <div className="flex flex-wrap gap-2 pt-1">
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                <ShieldCheck className="w-3.5 h-3.5" /> Auto-Scanned
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                <ShieldCheck className="w-3.5 h-3.5" /> Clean Verified
               </span>
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-brand-primary/10 text-brand-primary border border-brand-primary/20">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium px-3 py-1 rounded-full bg-brand-primary/10 text-brand-primary border border-brand-primary/20">
                 <Clock className="w-3.5 h-3.5" /> 10-Min Auto Wipe
               </span>
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-brand-secondary/10 text-brand-secondary border border-brand-secondary/20">
-                <Lock className="w-3.5 h-3.5" /> Optional Passcode
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium px-3 py-1 rounded-full bg-brand-secondary/10 text-brand-secondary border border-brand-secondary/20">
+                <Lock className="w-3.5 h-3.5" /> Passcode Ready
               </span>
             </div>
-          </div>
+          </motion.div>
 
-          {/* Quick Links */}
-          <div>
-            <h4 className="font-display text-sm font-bold uppercase tracking-wider text-ink-primary mb-4">
+          {/* Col 2: Product */}
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ duration: 0.45, delay: 0.06 }}
+            className="lg:col-span-2 space-y-4"
+          >
+            <h4
+              className="text-xl italic text-ink-primary tracking-wide font-normal"
+              style={{ fontFamily: '"Instrument Serif", Georgia, serif' }}
+            >
               Workspace
             </h4>
             <ul className="space-y-2.5 text-sm text-ink-muted">
               <li>
-                <Link to="/share" className="hover:text-brand-primary transition-colors">
-                  Send &amp; Receive Files
+                <Link
+                  to="/share"
+                  className="group inline-flex items-center gap-1 hover:text-brand-primary transition-colors"
+                >
+                  <span>Send Files</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all" />
                 </Link>
               </li>
               <li>
-                <Link to="/notes" className="hover:text-brand-primary transition-colors">
-                  Create Live Notepad
+                <Link
+                  to="/share?code="
+                  className="group inline-flex items-center gap-1 hover:text-brand-primary transition-colors"
+                >
+                  <span>Receive Code</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all" />
                 </Link>
               </li>
               <li>
-                <Link to="/#faqs" onClick={scrollToFaqs} className="hover:text-brand-primary transition-colors">
-                  Frequently Asked Questions
+                <Link
+                  to="/notes"
+                  className="group inline-flex items-center gap-1 hover:text-brand-primary transition-colors"
+                >
+                  <span>Live Notepad</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all" />
                 </Link>
+              </li>
+              <li>
+                <a
+                  href="/#faqs"
+                  onClick={handleFaqLink}
+                  className="group inline-flex items-center gap-1 hover:text-brand-primary transition-colors"
+                >
+                  <span>FAQs</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all" />
+                </a>
               </li>
             </ul>
-          </div>
+          </motion.div>
 
-          {/* Platform Guarantees */}
-          <div>
-            <h4 className="font-display text-sm font-bold uppercase tracking-wider text-ink-primary mb-4">
-              Architecture
+          {/* Col 3: Capabilities */}
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ duration: 0.45, delay: 0.12 }}
+            className="lg:col-span-3 space-y-4"
+          >
+            <h4
+              className="text-xl italic text-ink-primary tracking-wide font-normal"
+              style={{ fontFamily: '"Instrument Serif", Georgia, serif' }}
+            >
+              Capabilities
             </h4>
             <ul className="space-y-2.5 text-sm text-ink-muted">
-              <li>Up to 1 GB Chunked Transfers</li>
-              <li>Real-Time Speed &amp; ETA Metrics</li>
-              <li>6-Digit Ephemeral Share Codes</li>
-              <li>Zero Account Registration</li>
+              <li>Multi-File ZIP Bundling</li>
+              <li>Up to 1 GB Chunked Upload</li>
+              <li>Live MB/s Speed &amp; ETA</li>
+              <li>6-Digit Code &amp; QR Sharing</li>
             </ul>
-          </div>
+          </motion.div>
+
+          {/* Col 4: Quick Action & Back to Top */}
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ duration: 0.45, delay: 0.18 }}
+            className="lg:col-span-2 flex flex-col justify-between gap-5"
+          >
+            <div className="space-y-3">
+              <h4
+                className="text-xl italic text-ink-primary tracking-wide font-normal"
+                style={{ fontFamily: '"Instrument Serif", Georgia, serif' }}
+              >
+                Status
+              </h4>
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-card border border-glass-border text-xs font-mono text-ink-secondary">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 pulse-green" />
+                <span>All Systems Live</span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={scrollToTop}
+              className="self-start inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold bg-surface-card border border-glass-border text-ink-primary hover:border-brand-primary/50 hover:-translate-y-0.5 transition-all shadow-xs"
+            >
+              <span>Back to Top</span>
+              <ArrowUp className="w-3.5 h-3.5 text-brand-primary" />
+            </button>
+          </motion.div>
         </div>
 
-        <div className="mt-10 pt-6 border-t border-glass-border flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-ink-muted">
-          <p>&copy; {new Date().getFullYear()} DropNote. Ephemeral Workspace Platform.</p>
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 pulse-green" />
-            <span className="font-mono">Realtime Transfer &amp; Sync Engine Online</span>
-          </div>
+        {/* Bottom Copyright Strip */}
+        <div className="mt-12 pt-5 border-t border-glass-border/70 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-ink-muted">
+          <p>&copy; {new Date().getFullYear()} DropNote. Crafted for instant ephemeral sharing.</p>
+          <p className="font-mono text-[11px]">Zero Accounts • Auto-Destructs in 10m</p>
         </div>
+      </div>
+
+      {/* Signature Oversized Carved/Engraved Serif Wordmark (No blur, no hover) */}
+      <div className="w-full px-2 sm:px-6 pt-4 select-none overflow-hidden">
+        <motion.div
+          initial={{ y: 24, opacity: 0.45 }}
+          whileInView={{ y: 0, opacity: 1 }}
+          viewport={{ once: true, amount: 0.01 }}
+          transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+          className="relative flex items-end justify-center leading-[0.76] tracking-[-0.02em] -mb-2 sm:-mb-5 pointer-events-none"
+          style={{
+            fontFamily: '"Instrument Serif", Georgia, "Times New Roman", serif',
+            fontSize: 'clamp(4.75rem, 22vw, 17.5rem)',
+          }}
+          aria-label={WORDMARK_TEXT}
+        >
+          {/* Top recessed shadow lip (sharp, zero blur) */}
+          <span
+            aria-hidden="true"
+            className="absolute inset-x-0 bottom-0 text-center font-normal"
+            style={{
+              transform: 'translateY(-1.5px)',
+              color: isDark ? 'rgba(0, 0, 0, 0.72)' : 'rgba(var(--brand-primary-rgb), 0.34)',
+            }}
+          >
+            {WORDMARK_TEXT}
+          </span>
+
+          {/* Bottom lit bevel lip (sharp, zero blur) */}
+          <span
+            aria-hidden="true"
+            className="absolute inset-x-0 bottom-0 text-center font-normal"
+            style={{
+              transform: 'translateY(1.5px)',
+              color: isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.92)',
+            }}
+          >
+            {WORDMARK_TEXT}
+          </span>
+
+          {/* Main carved surface face */}
+          <span
+            className="relative z-10 text-center font-normal"
+            style={{
+              color: isDark
+                ? 'color-mix(in srgb, rgb(var(--bg-header-rgb)) 84%, rgb(var(--brand-primary-rgb)) 16%)'
+                : 'color-mix(in srgb, rgb(var(--bg-header-rgb)) 88%, rgb(var(--brand-primary-rgb)) 12%)',
+            }}
+          >
+            {WORDMARK_TEXT}
+          </span>
+        </motion.div>
       </div>
     </footer>
   );
