@@ -9,7 +9,7 @@ env:
   REGISTRY: ghcr.io
   IMAGE_NAME: devil-008/dropnote-frontend
   CONTAINER_NAME: dropnote-frontend
-  HOST_PORT: 3014
+  HOST_PORT: 3020
   CONTAINER_PORT: 80
 
 jobs:
