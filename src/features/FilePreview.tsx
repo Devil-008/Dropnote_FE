@@ -19,6 +19,11 @@ import { fileApi } from '../utils/api';
 import { formatBytes, formatEta, formatSpeed } from '../utils/format';
 import { SegmentedRing } from '../components/SegmentedRing';
 import { useToastStore } from '../components/Toast';
+import { playSuccessChime, unlockAudio } from '../utils/sound';
+import {
+  DownloadSuccessDetails,
+  DownloadSuccessView,
+} from '../components/DownloadSuccessView';
 
 interface BundleFileItem {
   index: number;
@@ -42,6 +47,7 @@ const FilePreview = () => {
   const [dlBytes, setDlBytes] = useState(0);
   const [dlSpeed, setDlSpeed] = useState(0);
   const [dlEta, setDlEta] = useState<number | null>(null);
+  const [successDetails, setSuccessDetails] = useState<DownloadSuccessDetails | null>(null);
 
   const autoTriggeredRef = useRef(false);
   const dlSpeedRef = useRef({
@@ -64,6 +70,8 @@ const FilePreview = () => {
   const triggerDownload = useCallback(
     async (fileIndex?: number, overrideName?: string, overrideSize?: number) => {
       if (!token || !info || downloading) return;
+      unlockAudio();
+
       setDownloading(true);
       setActiveIndex(fileIndex ?? null);
       setDlProgress(0);
@@ -117,6 +125,13 @@ const FilePreview = () => {
         setDlEta(0);
 
         const targetName = overrideName || info.name;
+        const targetSize = overrideSize || res.data?.size || info.size || 0;
+        const elapsedTotalSec = Math.max(0.05, (performance.now() - dlSpeedRef.current.startTime) / 1000);
+        const finalSpeed =
+          dlSpeedRef.current.emaSpeed > 0
+            ? dlSpeedRef.current.emaSpeed
+            : targetSize / elapsedTotalSec;
+
         const url = window.URL.createObjectURL(new Blob([res.data]));
         const link = document.createElement('a');
         link.href = url;
@@ -125,6 +140,17 @@ const FilePreview = () => {
         link.click();
         link.remove();
         window.URL.revokeObjectURL(url);
+
+        playSuccessChime();
+        setSuccessDetails({
+          fileName: targetName,
+          fileSize: targetSize,
+          speedBps: finalSpeed,
+          token,
+          completedAt: new Date(),
+          isBundle: Boolean(info.is_bundle),
+          isBundleItem: Boolean(info.is_bundle && fileIndex !== undefined),
+        });
         showToast(`Downloaded ${targetName}!`);
       } catch {
         const msg = info.requires_password
@@ -140,9 +166,14 @@ const FilePreview = () => {
     [token, info, password, downloading, showToast]
   );
 
-  // Auto-download only for single unprotected files; for multi-file bundles show the interactive file list
   useEffect(() => {
-    if (info && !info.requires_password && !info.is_bundle && !loading && !autoTriggeredRef.current) {
+    if (
+      info &&
+      !info.requires_password &&
+      !info.is_bundle &&
+      !loading &&
+      !autoTriggeredRef.current
+    ) {
       autoTriggeredRef.current = true;
       triggerDownload();
     }
@@ -166,6 +197,17 @@ const FilePreview = () => {
             <ArrowLeft className="w-4 h-4" /> Back to File Share
           </Link>
         </div>
+      </div>
+    );
+  }
+
+  if (successDetails) {
+    return (
+      <div className="pt-28 sm:pt-32 px-4 sm:px-6 pb-16 max-w-xl mx-auto">
+        <DownloadSuccessView
+          details={successDetails}
+          onBackToBundle={() => setSuccessDetails(null)}
+        />
       </div>
     );
   }
