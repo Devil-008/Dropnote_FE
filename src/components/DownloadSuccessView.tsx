@@ -75,8 +75,10 @@ export const DownloadSuccessView: React.FC<DownloadSuccessViewProps> = ({
             >
               <motion.path
                 d="M5 13l4 4L19 7"
-                initial={{ pathLength: 0 }}
-                animate={{ pathLength: 1 }}
+                pathLength={100}
+                strokeDasharray={100}
+                initial={{ strokeDashoffset: 100 }}
+                animate={{ strokeDashoffset: 0 }}
                 transition={{ duration: 0.45, delay: 0.2, ease: 'easeOut' }}
               />
             </svg>

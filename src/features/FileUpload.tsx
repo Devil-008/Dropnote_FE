@@ -865,8 +865,10 @@ const FileUpload = () => {
                           >
                             <motion.path
                               d="M5 13l4 4L19 7"
-                              initial={{ pathLength: 0 }}
-                              animate={{ pathLength: 1 }}
+                              pathLength={100}
+                              strokeDasharray={100}
+                              initial={{ strokeDashoffset: 100 }}
+                              animate={{ strokeDashoffset: 0 }}
                               transition={{ duration: 0.45, delay: 0.18, ease: 'easeOut' }}
                             />
                           </svg>
@@ -934,12 +936,10 @@ const FileUpload = () => {
                           setTransferSpeed(0);
                           setEtaSeconds(null);
                           setShareResult(null);
+                          setLocalQrDataUrl('');
                           setDeliveredInfo(null);
                           setPartialDownloads(0);
-                          setShareResult(null);
-                        setDeliveredInfo(null);
-                        setPartialDownloads(0);
-                        setTimeLeft(null);
+                          setTimeLeft(null);
                           setPassword('');
                         }}
                         className="flex-1 liquid-button py-3.5 text-sm"
@@ -1044,6 +1044,29 @@ const FileUpload = () => {
                           />
                         </div>
                       </div>
+
+                      {shareResult.isE2ee && shareResult.e2eeKey && (
+                        <div className="p-4 rounded-2xl bg-emerald-500/8 border border-emerald-500/25 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-mono font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                              <KeyRound className="w-3.5 h-3.5" /> Client Decryption Key
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => copyToClipboard(shareResult.e2eeKey!, 'Decryption key')}
+                              className="text-xs font-semibold text-brand-primary hover:underline inline-flex items-center gap-1"
+                            >
+                              <Copy className="w-3 h-3" /> Copy Key
+                            </button>
+                          </div>
+                          <p className="font-mono text-xs text-ink-primary break-all bg-glass-black px-3 py-2 rounded-xl border border-glass-border">
+                            {shareResult.e2eeKey}
+                          </p>
+                          <p className="text-[11px] text-ink-muted">
+                            Share the full link or QR code above for 1-click unlock. If sending only the 6-digit code, also share this key.
+                          </p>
+                        </div>
+                      )}
                     </div>
 
                     <button

@@ -418,6 +418,7 @@ const Home = () => {
                   className="absolute inset-0 w-full h-full pointer-events-none"
                   viewBox="0 0 320 112"
                   fill="none"
+                  aria-hidden="true"
                 >
                   <motion.path
                     d="M 28 74 Q 110 48 215 66"
@@ -425,8 +426,10 @@ const Home = () => {
                     strokeOpacity="0.45"
                     strokeWidth="12"
                     strokeLinecap="round"
-                    initial={{ pathLength: 0 }}
-                    animate={{ pathLength: [0, 1, 1] }}
+                    pathLength={100}
+                    strokeDasharray={100}
+                    initial={{ strokeDashoffset: 100 }}
+                    animate={{ strokeDashoffset: [100, 0, 0] }}
                     transition={{ repeat: Infinity, duration: 3.5, times: [0, 0.45, 1] }}
                   />
                   <motion.path
@@ -434,8 +437,10 @@ const Home = () => {
                     stroke="#f43f5e"
                     strokeWidth="2.5"
                     strokeLinecap="round"
-                    initial={{ pathLength: 0 }}
-                    animate={{ pathLength: [0, 1, 1] }}
+                    pathLength={100}
+                    strokeDasharray={100}
+                    initial={{ strokeDashoffset: 100 }}
+                    animate={{ strokeDashoffset: [100, 0, 0] }}
                     transition={{ repeat: Infinity, duration: 3.5, delay: 0.4, times: [0, 0.45, 1] }}
                   />
                 </svg>
