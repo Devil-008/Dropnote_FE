@@ -44,7 +44,13 @@ export const fileApi = {
 
   finalizeUpload: (
     fileId: string,
-    data: { total_chunks: number; password?: string; expires_in?: number; max_downloads?: number }
+    data: {
+      total_chunks: number;
+      password?: string;
+      expires_in?: number;
+      max_downloads?: number;
+      is_e2ee?: boolean;
+    }
   ) => api.post(`/files/upload/finalize/${fileId}`, data),
 
   finalizeBundle: (data: {
@@ -52,6 +58,7 @@ export const fileApi = {
     password?: string;
     expires_in?: number;
     max_downloads?: number;
+    is_e2ee?: boolean;
   }) => api.post('/files/upload/finalize-bundle', data),
 
   getShareInfo: (token: string) => api.get(`/files/info/${token}`),
@@ -75,11 +82,25 @@ export const fileApi = {
 };
 
 export const noteApi = {
-  createNote: () => api.post('/notes/'),
+  createNote: (password?: string) =>
+    api.post('/notes/', password ? { password } : {}),
 
-  getNote: (token: string) => api.get(`/notes/${token}`),
+  getNote: (token: string, accessToken?: string) =>
+    api.get(`/notes/${token}`, {
+      headers: accessToken ? { 'X-Note-Access': accessToken } : undefined,
+    }),
 
-  deleteNote: (token: string) => api.delete(`/notes/${token}`),
+  unlockNote: (token: string, password: string) =>
+    api.post(`/notes/${token}/unlock`, { password }),
+
+  deleteNote: (token: string, accessToken?: string) =>
+    api.delete(`/notes/${token}`, {
+      headers: accessToken ? { 'X-Note-Access': accessToken } : undefined,
+    }),
+};
+
+export const screenApi = {
+  getIceServers: () => api.get('/health/ice'),
 };
 
 export const adminApi = {

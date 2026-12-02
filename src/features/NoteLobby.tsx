@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Plus, LogIn, ArrowRight, Sparkles, Loader2 } from 'lucide-react';
+import { Plus, LogIn, ArrowRight, Sparkles, Loader2, Lock, Eye, EyeOff } from 'lucide-react';
 import { noteApi } from '../utils/api';
 import { useToastStore } from '../components/Toast';
 import { SixDigitCodeInput } from '../components/SixDigitCodeInput';
@@ -10,15 +10,21 @@ const NoteLobby = () => {
   const navigate = useNavigate();
   const showToast = useToastStore((s) => s.showToast);
   const [joinToken, setJoinToken] = useState('');
+  const [roomPassword, setRoomPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
   const handleCreateNote = async () => {
     setIsLoading(true);
     try {
-      const res = await noteApi.createNote();
-      const { token } = res.data;
+      const cleanedPw = roomPassword.trim() || undefined;
+      const res = await noteApi.createNote(cleanedPw);
+      const { token, access_token } = res.data;
       if (!token) {
         throw new Error('Server did not return a note token.');
+      }
+      if (access_token) {
+        sessionStorage.setItem(`note_access_${token}`, access_token);
       }
       navigate(`/notes/${token}`);
     } catch (error: any) {
@@ -78,6 +84,25 @@ const NoteLobby = () => {
                 Generates a 6-digit room ID • Expires 30m after closed
               </span>
             </div>
+          </div>
+
+          <div className="relative">
+            <Lock className="w-4 h-4 text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type={showPassword ? 'text' : 'password'}
+              value={roomPassword}
+              onChange={(e) => setRoomPassword(e.target.value)}
+              placeholder="Optional room passcode (leave blank for open room)"
+              className="w-full bg-glass-black border border-glass-border rounded-2xl pl-10 pr-10 py-2.5 text-xs sm:text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none focus:border-brand-primary transition-colors"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? 'Hide passcode' : 'Show passcode'}
+              className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-ink-muted hover:text-ink-primary"
+            >
+              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
           </div>
 
           <button

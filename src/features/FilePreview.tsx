@@ -14,6 +14,7 @@ import {
   ArrowLeft,
   Layers,
   Archive,
+  KeyRound,
 } from 'lucide-react';
 import { fileApi } from '../utils/api';
 import { formatBytes, formatEta, formatSpeed } from '../utils/format';
@@ -24,6 +25,12 @@ import {
   DownloadSuccessDetails,
   DownloadSuccessView,
 } from '../components/DownloadSuccessView';
+import {
+  decryptBundleZipBuffer,
+  decryptFileBuffer,
+  extractKeyFromHash,
+  importE2EEKey,
+} from '../utils/e2ee';
 
 interface BundleFileItem {
   index: number;
@@ -38,6 +45,8 @@ const FilePreview = () => {
 
   const [info, setInfo] = useState<any>(null);
   const [password, setPassword] = useState('');
+  const [e2eeKey, setE2eeKey] = useState(() => extractKeyFromHash(window.location.hash));
+  const [decrypting, setDecrypting] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -72,7 +81,26 @@ const FilePreview = () => {
       if (!token || !info || downloading) return;
       unlockAudio();
 
+      let importedKey: CryptoKey | null = null;
+      if (info.is_e2ee) {
+        if (!e2eeKey.trim()) {
+          const msg = 'Decryption key is required to unlock this encrypted file.';
+          setError(msg);
+          showToast(msg, 'error');
+          return;
+        }
+        try {
+          importedKey = await importE2EEKey(e2eeKey);
+        } catch {
+          const msg = 'Invalid decryption key format.';
+          setError(msg);
+          showToast(msg, 'error');
+          return;
+        }
+      }
+
       setDownloading(true);
+      setDecrypting(false);
       setActiveIndex(fileIndex ?? null);
       setDlProgress(0);
       setDlBytes(0);
@@ -124,15 +152,32 @@ const FilePreview = () => {
         setDlProgress(100);
         setDlEta(0);
 
+        let outputBlob: Blob;
+        if (info.is_e2ee && importedKey) {
+          setDecrypting(true);
+          const encryptedBuf =
+            res.data instanceof Blob ? await res.data.arrayBuffer() : res.data;
+          const plainBytes =
+            info.is_bundle && fileIndex === undefined
+              ? await decryptBundleZipBuffer(encryptedBuf, importedKey)
+              : await decryptFileBuffer(encryptedBuf, importedKey);
+          const safeCopy = new Uint8Array(plainBytes.length);
+          safeCopy.set(plainBytes);
+          outputBlob = new Blob([safeCopy]);
+          setDecrypting(false);
+        } else {
+          outputBlob = new Blob([res.data]);
+        }
+
         const targetName = overrideName || info.name;
-        const targetSize = overrideSize || res.data?.size || info.size || 0;
+        const targetSize = overrideSize || outputBlob.size || info.size || 0;
         const elapsedTotalSec = Math.max(0.05, (performance.now() - dlSpeedRef.current.startTime) / 1000);
         const finalSpeed =
           dlSpeedRef.current.emaSpeed > 0
             ? dlSpeedRef.current.emaSpeed
             : targetSize / elapsedTotalSec;
 
-        const url = window.URL.createObjectURL(new Blob([res.data]));
+        const url = window.URL.createObjectURL(outputBlob);
         const link = document.createElement('a');
         link.href = url;
         link.setAttribute('download', targetName);
@@ -151,19 +196,28 @@ const FilePreview = () => {
           isBundle: Boolean(info.is_bundle),
           isBundleItem: Boolean(info.is_bundle && fileIndex !== undefined),
         });
-        showToast(`Downloaded ${targetName}!`);
-      } catch {
-        const msg = info.requires_password
+        showToast(
+          info.is_e2ee ? `Decrypted & downloaded ${targetName}!` : `Downloaded ${targetName}!`
+        );
+      } catch (err: any) {
+        const isDecryptErr =
+          err?.name === 'OperationError' ||
+          String(err?.message || '').toLowerCase().includes('e2ee') ||
+          String(err?.message || '').toLowerCase().includes('decryption');
+        const msg = isDecryptErr
+          ? 'Decryption failed. Please check the decryption key.'
+          : info.requires_password
           ? 'Invalid password or download failed.'
           : 'Download failed or file expired.';
         setError(msg);
         showToast(msg, 'error');
       } finally {
+        setDecrypting(false);
         setDownloading(false);
         setActiveIndex(null);
       }
     },
-    [token, info, password, downloading, showToast]
+    [token, info, password, e2eeKey, downloading, showToast]
   );
 
   useEffect(() => {
@@ -171,13 +225,14 @@ const FilePreview = () => {
       info &&
       !info.requires_password &&
       !info.is_bundle &&
+      (!info.is_e2ee || Boolean(e2eeKey.trim())) &&
       !loading &&
       !autoTriggeredRef.current
     ) {
       autoTriggeredRef.current = true;
       triggerDownload();
     }
-  }, [info, loading, triggerDownload]);
+  }, [info, loading, e2eeKey, triggerDownload]);
 
   if (loading) {
     return (
@@ -336,10 +391,12 @@ const FilePreview = () => {
           <ShieldCheck className="text-emerald-500 w-5 h-5 flex-shrink-0" />
           <div>
             <p className="font-bold text-emerald-600 dark:text-emerald-400 text-sm">
-              Security Verified
+              {info.is_e2ee ? 'End-to-End Encrypted (AES-256-GCM)' : 'Security Verified'}
             </p>
             <p className="text-xs text-ink-muted">
-              Integrity checked &amp; scanned for clean ephemeral transfer.
+              {info.is_e2ee
+                ? 'Server holds encrypted ciphertext only. File decrypts locally in your browser.'
+                : 'Integrity checked & scanned for clean ephemeral transfer.'}
             </p>
           </div>
         </div>
@@ -347,6 +404,21 @@ const FilePreview = () => {
         {error && (
           <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-rose-500 text-sm text-center">
             {error}
+          </div>
+        )}
+
+        {info.is_e2ee && (
+          <div className="space-y-2">
+            <label className="text-sm font-semibold text-ink-primary flex items-center gap-2">
+              <KeyRound className="w-4 h-4 text-emerald-500" /> Decryption Key
+            </label>
+            <input
+              type="text"
+              value={e2eeKey}
+              onChange={(e) => setE2eeKey(e.target.value)}
+              placeholder="Paste #key from the sender's share link"
+              className="w-full bg-glass-black border border-glass-border rounded-2xl px-4 py-3 font-mono text-xs sm:text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none focus:border-emerald-500"
+            />
           </div>
         )}
 
@@ -370,17 +442,25 @@ const FilePreview = () => {
           disabled={downloading}
           className="w-full liquid-button py-4 text-base sm:text-lg flex items-center justify-center gap-2 disabled:opacity-60"
         >
-          {downloading && activeIndex === null ? (
+          {decrypting ? (
+            <>
+              <Loader2 className="w-5 h-5 animate-spin" /> Decrypting locally...
+            </>
+          ) : downloading && activeIndex === null ? (
             <>
               <Loader2 className="w-5 h-5 animate-spin" /> Downloading ({dlProgress}%)...
             </>
           ) : info.is_bundle ? (
             <>
-              <Archive className="w-5 h-5" /> Download All ({info.file_count} Files .zip)
+              <Archive className="w-5 h-5" />{' '}
+              {info.is_e2ee
+                ? `Decrypt & Download All (${info.file_count} Files .zip)`
+                : `Download All (${info.file_count} Files .zip)`}
             </>
           ) : (
             <>
-              <Download className="w-5 h-5" /> Download File
+              <Download className="w-5 h-5" />{' '}
+              {info.is_e2ee ? 'Decrypt & Download File' : 'Download File'}
             </>
           )}
         </button>

@@ -23,7 +23,10 @@ import {
   CheckCircle2,
   Volume2,
   Home,
+  KeyRound,
+  Shield,
 } from 'lucide-react';
+import QRCode from 'qrcode';
 import { fileApi, API_BASE_URL } from '../utils/api';
 import { formatBytes, formatCountdown, formatEta, formatSpeed } from '../utils/format';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
@@ -32,6 +35,12 @@ import { useToastStore } from '../components/Toast';
 import { SplitFlapText } from '../components/SplitFlapText';
 import { SixDigitCodeInput } from '../components/SixDigitCodeInput';
 import { playSuccessChime, unlockAudio } from '../utils/sound';
+import {
+  createBaseIv,
+  encryptFileChunk,
+  generateE2EEKey,
+  isWebCryptoAvailable,
+} from '../utils/e2ee';
 
 const CHUNK_SIZE = 5 * 1024 * 1024; // 5MB
 const MAX_TOTAL_BYTES = 1024 * 1024 * 1024; // 1GB
@@ -48,6 +57,8 @@ const FileUpload = () => {
   const [files, setFiles] = useState<File[]>([]);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [e2eeEnabled, setE2eeEnabled] = useState(false);
+  const [localQrDataUrl, setLocalQrDataUrl] = useState('');
   const [uploadStatus, setUploadStatus] = useState<'idle' | 'uploading' | 'success' | 'error'>('idle');
 
   // Real-time transfer telemetry across all queued files
@@ -64,6 +75,8 @@ const FileUpload = () => {
     token: string;
     expiresAt: string;
     fileCount: number;
+    isE2ee?: boolean;
+    e2eeKey?: string;
   } | null>(null);
   const [deliveredInfo, setDeliveredInfo] = useState<{
     fileName: string;
@@ -260,6 +273,7 @@ const FileUpload = () => {
     setTransferSpeed(0);
     setEtaSeconds(null);
     setIsBundling(false);
+    setLocalQrDataUrl('');
     setErrorMessage('');
 
     const now = performance.now();
@@ -271,6 +285,11 @@ const FileUpload = () => {
     };
 
     try {
+      let cryptoBundle: { key: CryptoKey; keyString: string } | null = null;
+      if (e2eeEnabled) {
+        cryptoBundle = await generateE2EEKey();
+      }
+
       let completedBytesAcrossFiles = 0;
       const uploadedItems: { file_id: string; total_chunks: number }[] = [];
 
@@ -289,16 +308,30 @@ const FileUpload = () => {
         });
         const { file_id } = initRes.data;
 
+        const baseIv = cryptoBundle ? createBaseIv() : null;
         const totalChunks = Math.max(1, Math.ceil(currentFile.size / CHUNK_SIZE));
         let completedBytesInFile = 0;
 
         for (let i = 0; i < totalChunks; i++) {
           const start = i * CHUNK_SIZE;
           const end = Math.min(start + CHUNK_SIZE, currentFile.size);
-          const chunk = currentFile.slice(start, end);
+          const plainSlice = currentFile.slice(start, end);
           const chunkBytes = end - start;
 
-          await fileApi.uploadChunk(file_id, i, chunk, (loadedInChunk) => {
+          let payloadBlob: Blob = plainSlice;
+          if (cryptoBundle && baseIv) {
+            const plainBuf = await plainSlice.arrayBuffer();
+            const encBytes = await encryptFileChunk(
+              new Uint8Array(plainBuf),
+              i,
+              cryptoBundle.key,
+              baseIv,
+              CHUNK_SIZE
+            );
+            payloadBlob = new Blob([encBytes], { type: 'application/octet-stream' });
+          }
+
+          await fileApi.uploadChunk(file_id, i, payloadBlob, (loadedInChunk) => {
             const cappedChunkLoaded = Math.min(loadedInChunk, chunkBytes);
             updateRealtimeTelemetry(
               completedBytesAcrossFiles + completedBytesInFile + cappedChunkLoaded,
@@ -326,6 +359,7 @@ const FileUpload = () => {
           total_chunks: uploadedItems[0].total_chunks,
           password: password || undefined,
           expires_in: 10,
+          is_e2ee: Boolean(cryptoBundle),
         });
         finalizeData = res.data;
       } else {
@@ -334,6 +368,7 @@ const FileUpload = () => {
           items: uploadedItems,
           password: password || undefined,
           expires_in: 10,
+          is_e2ee: Boolean(cryptoBundle),
         });
         finalizeData = res.data;
         setIsBundling(false);
@@ -341,7 +376,22 @@ const FileUpload = () => {
 
       setProgress(100);
       const token = finalizeData.share_token;
-      const shareUrl = `${window.location.origin}/share?code=${token}`;
+      const shareUrl = cryptoBundle
+        ? `${window.location.origin}/s/${token}#key=${cryptoBundle.keyString}`
+        : `${window.location.origin}/share?code=${token}`;
+
+      if (cryptoBundle) {
+        try {
+          const qrUrl = await QRCode.toDataURL(shareUrl, {
+            width: 240,
+            margin: 2,
+          });
+          setLocalQrDataUrl(qrUrl);
+        } catch {
+          setLocalQrDataUrl('');
+        }
+      }
+
       const serverExpiresAt = finalizeData.expires_at;
       const expiresAtUTC = serverExpiresAt.endsWith('Z') ? serverExpiresAt : `${serverExpiresAt}Z`;
 
@@ -350,6 +400,8 @@ const FileUpload = () => {
         token,
         expiresAt: expiresAtUTC,
         fileCount: files.length,
+        isE2ee: Boolean(cryptoBundle),
+        e2eeKey: cryptoBundle?.keyString,
       });
       setUploadStatus('success');
       showToast(
@@ -650,6 +702,60 @@ const FileUpload = () => {
                       </div>
                     </div>
 
+                    {/* End-to-End Client Encryption Toggle */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!e2eeEnabled && !isWebCryptoAvailable()) {
+                          showToast('E2EE requires HTTPS or localhost.', 'error');
+                          return;
+                        }
+                        setE2eeEnabled((prev) => !prev);
+                      }}
+                      className={`w-full text-left p-4 rounded-2xl border transition-all flex items-center justify-between gap-4 cursor-pointer ${
+                        e2eeEnabled
+                          ? 'bg-emerald-500/10 border-emerald-500/35'
+                          : 'bg-glass-black border-glass-border hover:border-brand-primary/40'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3">
+                        <div
+                          className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${
+                            e2eeEnabled
+                              ? 'bg-emerald-500/20 text-emerald-500'
+                              : 'bg-brand-primary/12 text-brand-primary'
+                          }`}
+                        >
+                          <Shield className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-bold text-ink-primary">
+                              End-to-End Client Encryption
+                            </span>
+                            <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                              AES-256-GCM • Zero-Knowledge
+                            </span>
+                          </div>
+                          <p className="text-xs text-ink-muted mt-0.5 leading-relaxed">
+                            Encrypts file chunks inside your browser before upload. The decryption key stays in the share link (<span className="font-mono">#key=...</span>) and never reaches the server.
+                          </p>
+                        </div>
+                      </div>
+                      <span
+                        aria-hidden="true"
+                        className={`w-11 h-6 rounded-full p-0.5 transition-colors flex-shrink-0 ${
+                          e2eeEnabled ? 'bg-emerald-500' : 'bg-surface-muted border border-glass-border'
+                        }`}
+                      >
+                        <span
+                          className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                            e2eeEnabled ? 'translate-x-5' : 'translate-x-0'
+                          }`}
+                        />
+                      </span>
+                    </button>
+
                     <button
                       disabled={files.length === 0}
                       onClick={startUpload}
@@ -915,15 +1021,21 @@ const FileUpload = () => {
                         <div className="text-center sm:text-left">
                           <h4 className="font-display font-bold text-ink-primary mb-1 flex items-center justify-center sm:justify-start gap-2">
                             <ShieldCheck className="w-5 h-5 text-emerald-500" />
-                            Security Verified
+                            {shareResult.isE2ee ? 'Zero-Knowledge E2EE Active' : 'Security Verified'}
                           </h4>
                           <p className="text-sm text-ink-muted">
-                            Scan the QR code from another device to download all shared files.
+                            {shareResult.isE2ee
+                              ? 'This QR code includes the client decryption key locally—the server never saw it.'
+                              : 'Scan the QR code from another device to download all shared files.'}
                           </p>
                         </div>
                         <div className="bg-white p-2.5 rounded-2xl flex-shrink-0 shadow-sm border border-slate-200">
                           <img
-                            src={`${API_BASE_URL}/files/qrcodes/${shareResult.token}.png`}
+                            src={
+                              shareResult.isE2ee && localQrDataUrl
+                                ? localQrDataUrl
+                                : `${API_BASE_URL}/files/qrcodes/${shareResult.token}.png`
+                            }
                             alt="QR Code"
                             className="w-24 h-24 object-contain"
                             onError={(e) => {
@@ -944,6 +1056,7 @@ const FileUpload = () => {
                         setTransferSpeed(0);
                         setEtaSeconds(null);
                         setShareResult(null);
+                        setLocalQrDataUrl('');
                         setDeliveredInfo(null);
                         setPartialDownloads(0);
                         setTimeLeft(null);

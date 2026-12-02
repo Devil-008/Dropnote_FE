@@ -20,21 +20,35 @@ import {
   ShieldCheck,
   AlertCircle,
   Link2,
+  MessageSquare,
+  Send,
+  Camera,
+  X,
 } from 'lucide-react';
-import { API_BASE_URL } from '../utils/api';
+import { API_BASE_URL, screenApi } from '../utils/api';
 import { useToastStore } from '../components/Toast';
 import {
   ANNOTATION_COLORS,
   AnnotationItem,
   AnnotationTool,
   LaserDot,
+  renderAnnotationsToCanvas,
   ScreenAnnotationOverlay,
   ScreenAnnotationToolbar,
 } from '../components/ScreenAnnotationCanvas';
 import { SplitFlapText } from '../components/SplitFlapText';
 import { SixDigitCodeInput } from '../components/SixDigitCodeInput';
 
-const ICE_SERVERS: RTCConfiguration = {
+export interface ScreenChatMessage {
+  id: string;
+  sender_sid: string;
+  sender_name: string;
+  role: 'presenter' | 'viewer';
+  text: string;
+  timestamp: string;
+}
+
+const DEFAULT_ICE_SERVERS: RTCConfiguration = {
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
@@ -69,9 +83,17 @@ const ScreenShare = () => {
   const [muted, setMuted] = useState<boolean>(true);
   const [hasAudio, setHasAudio] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [chatOpen, setChatOpen] = useState<boolean>(false);
+  const [chatMessages, setChatMessages] = useState<ScreenChatMessage[]>([]);
+  const [chatInput, setChatInput] = useState<string>('');
+  const [unreadChat, setUnreadChat] = useState<number>(0);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const chatListRef = useRef<HTMLDivElement | null>(null);
+  const iceConfigRef = useRef<RTCConfiguration>(DEFAULT_ICE_SERVERS);
+  const chatOpenRef = useRef<boolean>(chatOpen);
+  chatOpenRef.current = chatOpen;
   const socketRef = useRef<Socket | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const presenterPeersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
@@ -138,12 +160,28 @@ const ScreenShare = () => {
           viewer_count: number;
           allow_viewer_draw: boolean;
           annotations: AnnotationItem[];
+          messages?: ScreenChatMessage[];
         }) => {
           setViewerCount(data.viewer_count || 0);
           setAllowViewerDraw(Boolean(data.allow_viewer_draw));
           setAnnotations(data.annotations || []);
+          if (Array.isArray(data.messages)) {
+            setChatMessages(data.messages);
+          }
         }
       );
+
+      socket.on('screen_chat_message', (msg: ScreenChatMessage) => {
+        setChatMessages((prev) => {
+          if (prev.some((m) => m.id === msg.id)) {
+            return prev;
+          }
+          return [...prev.slice(-99), msg];
+        });
+        if (!chatOpenRef.current && msg.sender_sid !== socket.id) {
+          setUnreadChat((n) => n + 1);
+        }
+      });
 
       socket.on('screen_annotation_broadcast', (data: any) => {
         if (data.op === 'add' && data.item) {
@@ -169,27 +207,79 @@ const ScreenShare = () => {
     []
   );
 
+  const loadIceServers = useCallback(async (): Promise<RTCConfiguration> => {
+    try {
+      const res = await screenApi.getIceServers();
+      if (Array.isArray(res.data?.iceServers) && res.data.iceServers.length > 0) {
+        const cfg: RTCConfiguration = { iceServers: res.data.iceServers };
+        iceConfigRef.current = cfg;
+        return cfg;
+      }
+    } catch {
+      // Fall back to default public STUN servers
+    }
+    return iceConfigRef.current;
+  }, []);
+
+  useEffect(() => {
+    if (chatOpen) {
+      setUnreadChat(0);
+      if (chatListRef.current) {
+        chatListRef.current.scrollTo({
+          top: chatListRef.current.scrollHeight,
+          behavior: 'smooth',
+        });
+      }
+    }
+  }, [chatOpen, chatMessages]);
+
+  const canBroadcastScreen =
+    typeof window !== 'undefined' &&
+    typeof navigator !== 'undefined' &&
+    Boolean(navigator.mediaDevices?.getDisplayMedia);
+
   // Start Presenting Flow
   const startPresenting = async () => {
+    if (!window.isSecureContext) {
+      showToast('Screen sharing requires HTTPS (https://dropnote.tech) or localhost.', 'error');
+      return;
+    }
     if (!navigator.mediaDevices?.getDisplayMedia) {
-      showToast('Screen sharing requires HTTPS or localhost in a modern browser.', 'error');
+      showToast(
+        'Mobile browsers (Android & iOS) do not support broadcasting your screen from a website. Use Desktop Chrome/Edge/Firefox/Safari to share, or join a 6-digit code here to watch!',
+        'error'
+      );
       return;
     }
 
     setStreamError('');
     try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: {
-          frameRate: { ideal: 30, max: 60 },
-        },
-        audio: true,
-      });
+      await loadIceServers();
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getDisplayMedia({
+          video: {
+            frameRate: { ideal: 30, max: 60 },
+          },
+          audio: true,
+        });
+      } catch (constraintErr: any) {
+        if (constraintErr?.name === 'AbortError' || constraintErr?.name === 'NotAllowedError') {
+          throw constraintErr;
+        }
+        stream = await navigator.mediaDevices.getDisplayMedia({
+          video: true,
+          audio: false,
+        });
+      }
 
       const generatedToken = String(Math.floor(100000 + Math.random() * 900000));
       localStreamRef.current = stream;
       setRoomToken(generatedToken);
       roomTokenRef.current = generatedToken;
       setAnnotations([]);
+      setChatMessages([]);
+      setUnreadChat(0);
       setViewerCount(0);
       setAllowViewerDraw(false);
       setMode('presenting');
@@ -225,7 +315,7 @@ const ScreenShare = () => {
         const existing = presenterPeersRef.current.get(viewer_sid);
         if (existing) existing.close();
 
-        const pc = new RTCPeerConnection(ICE_SERVERS);
+        const pc = new RTCPeerConnection(iceConfigRef.current);
         presenterPeersRef.current.set(viewer_sid, pc);
 
         localStreamRef.current.getTracks().forEach((track) => {
@@ -308,6 +398,9 @@ const ScreenShare = () => {
     setMode('lobby');
     setRoomToken('');
     setAnnotations([]);
+    setChatMessages([]);
+    setUnreadChat(0);
+    setChatOpen(false);
     setViewerCount(0);
     setVideoResolution('');
     showToast('Screen sharing ended.', 'info');
@@ -323,6 +416,9 @@ const ScreenShare = () => {
     setConnecting(true);
     setStreamError('');
     setMuted(true);
+    setChatMessages([]);
+    setUnreadChat(0);
+    loadIceServers();
 
     const socketUrl = API_BASE_URL.replace(/\/api\/?$/, '');
     const socket = io(socketUrl);
@@ -352,7 +448,7 @@ const ScreenShare = () => {
         if (viewerPeerRef.current) {
           viewerPeerRef.current.close();
         }
-        const pc = new RTCPeerConnection(ICE_SERVERS);
+        const pc = new RTCPeerConnection(iceConfigRef.current);
         viewerPeerRef.current = pc;
 
         pc.ontrack = (event) => {
@@ -506,6 +602,91 @@ const ScreenShare = () => {
     }
   };
 
+  const handleCaptureScreenshot = () => {
+    const video = videoRef.current;
+    if (!video || !video.videoWidth || !video.videoHeight) {
+      showToast('Video stream is not ready yet.', 'error');
+      return;
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    renderAnnotationsToCanvas(ctx, annotations, canvas.width, canvas.height);
+
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        showToast('Could not capture screenshot.', 'error');
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `DropNote-Screen-${roomToken || 'live'}-${Date.now()}.png`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      showToast('Annotated screenshot saved (.png)!');
+    }, 'image/png');
+  };
+
+  const handleSendChat = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = chatInput.trim();
+    if (!cleaned || !roomToken) return;
+    if (!socketRef.current || !socketRef.current.connected) {
+      showToast('Not connected to live room yet. Check backend connection.', 'error');
+      return;
+    }
+
+    const clientId =
+      typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `msg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+    const optimisticMsg: ScreenChatMessage = {
+      id: clientId,
+      sender_sid: socketRef.current.id || 'local',
+      sender_name: mode === 'presenting' ? 'Presenter' : 'Viewer',
+      role: mode === 'presenting' ? 'presenter' : 'viewer',
+      text: cleaned,
+      timestamp: new Date().toISOString(),
+    };
+
+    setChatMessages((prev) => [...prev.slice(-99), optimisticMsg]);
+    setChatInput('');
+
+    let acked = false;
+    const timeout = window.setTimeout(() => {
+      if (!acked) {
+        showToast('Chat server did not respond—restart backend if newly updated.', 'error');
+      }
+    }, 2500);
+
+    socketRef.current.emit(
+      'screen_chat',
+      {
+        token: roomToken,
+        text: cleaned,
+        sender_name: optimisticMsg.sender_name,
+        client_id: clientId,
+      },
+      (ack?: { ok?: boolean; error?: string }) => {
+        acked = true;
+        window.clearTimeout(timeout);
+        if (ack && ack.ok === false) {
+          setChatMessages((prev) => prev.filter((m) => m.id !== clientId));
+          showToast(ack.error || 'Could not deliver chat message.', 'error');
+        }
+      }
+    );
+  };
+
   // Lobby View
   if (mode === 'lobby') {
     return (
@@ -557,14 +738,21 @@ const ScreenShare = () => {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={startPresenting}
-              className="w-full liquid-button py-3.5 text-sm sm:text-base flex items-center justify-center gap-2"
-            >
-              <MonitorUp className="w-4 h-4" />
-              <span>Start Screen Share</span>
-            </button>
+            <div className="space-y-2.5">
+              {!canBroadcastScreen && (
+                <p className="text-[11px] font-mono text-amber-600 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3 py-2 leading-relaxed">
+                  Mobile browsers (Android &amp; iOS) don&apos;t support web screen broadcasting. Share from a Desktop/Laptop browser — or enter a 6-digit code on the right to watch &amp; annotate on mobile.
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={startPresenting}
+                className="w-full liquid-button py-3.5 text-sm sm:text-base flex items-center justify-center gap-2"
+              >
+                <MonitorUp className="w-4 h-4" />
+                <span>Start Screen Share</span>
+              </button>
+            </div>
           </motion.div>
 
           {/* Join Viewer Card */}
@@ -706,6 +894,35 @@ const ScreenShare = () => {
 
           <button
             type="button"
+            onClick={handleCaptureScreenshot}
+            className="px-3 py-2 rounded-xl bg-surface-muted/70 border border-glass-border text-ink-primary hover:border-brand-primary/40 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            title="Save Annotated Screenshot (.png)"
+          >
+            <Camera className="w-4 h-4 text-brand-primary" />
+            <span className="hidden sm:inline">Capture PNG</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setChatOpen((prev) => !prev)}
+            className={`relative px-3 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              chatOpen
+                ? 'bg-brand-primary/15 border-brand-primary/35 text-brand-primary'
+                : 'bg-surface-muted/70 border-glass-border text-ink-primary hover:border-brand-primary/40'
+            }`}
+            title="Toggle Live Room Chat"
+          >
+            <MessageSquare className="w-4 h-4" />
+            <span className="hidden sm:inline">Chat</span>
+            {unreadChat > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-none">
+                {unreadChat}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
             onClick={togglePip}
             className="p-2 rounded-xl bg-surface-muted/70 border border-glass-border text-ink-secondary hover:text-ink-primary cursor-pointer"
             title="Picture-in-Picture"
@@ -746,86 +963,165 @@ const ScreenShare = () => {
         </div>
       </div>
 
-      {/* Video + Paint Canvas Stage */}
-      <div
-        ref={stageRef}
-        className="glass-card p-3 sm:p-4 flex flex-col items-center justify-center"
-      >
-        {streamError ? (
-          <div className="py-16 text-center space-y-4 max-w-md mx-auto">
-            <div className="w-14 h-14 rounded-2xl bg-rose-500/15 text-rose-500 flex items-center justify-center mx-auto">
-              <AlertCircle className="w-7 h-7" />
+      {/* Video + Paint Canvas Stage + Optional Live Chat Panel */}
+      <div className={`grid gap-4 items-stretch ${chatOpen ? 'grid-cols-1 lg:grid-cols-12' : 'grid-cols-1'}`}>
+        <div
+          ref={stageRef}
+          className={`glass-card p-3 sm:p-4 flex flex-col items-center justify-center ${
+            chatOpen ? 'lg:col-span-8 xl:col-span-9' : ''
+          }`}
+        >
+          {streamError ? (
+            <div className="py-16 text-center space-y-4 max-w-md mx-auto">
+              <div className="w-14 h-14 rounded-2xl bg-rose-500/15 text-rose-500 flex items-center justify-center mx-auto">
+                <AlertCircle className="w-7 h-7" />
+              </div>
+              <p className="font-display font-bold text-lg text-ink-primary">{streamError}</p>
+              <button
+                type="button"
+                onClick={() => navigate('/screen')}
+                className="liquid-button px-6 py-2.5 text-sm"
+              >
+                Back to Screen Share Lobby
+              </button>
             </div>
-            <p className="font-display font-bold text-lg text-ink-primary">{streamError}</p>
-            <button
-              type="button"
-              onClick={() => navigate('/screen')}
-              className="liquid-button px-6 py-2.5 text-sm"
-            >
-              Back to Screen Share Lobby
-            </button>
-          </div>
-        ) : (
-          <>
-            <div
-              className="relative w-full max-h-[70vh] bg-slate-950 rounded-2xl overflow-hidden flex items-center justify-center border border-glass-border"
-              style={{ aspectRatio: String(videoAspect) }}
-            >
-              {mode === 'viewing' && connecting && (
-                <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-slate-950/85 text-white">
-                  <Loader2 className="w-8 h-8 animate-spin text-brand-primary" />
-                  <p className="text-sm font-medium">Connecting peer-to-peer stream...</p>
-                </div>
+          ) : (
+            <>
+              <div
+                className="relative w-full max-h-[70vh] bg-slate-950 rounded-2xl overflow-hidden flex items-center justify-center border border-glass-border"
+                style={{ aspectRatio: String(videoAspect) }}
+              >
+                {mode === 'viewing' && connecting && (
+                  <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-slate-950/85 text-white">
+                    <Loader2 className="w-8 h-8 animate-spin text-brand-primary" />
+                    <p className="text-sm font-medium">Connecting peer-to-peer stream...</p>
+                  </div>
+                )}
+
+                <video
+                  ref={videoRef}
+                  autoPlay
+                  playsInline
+                  muted={mode === 'presenting' || muted}
+                  onLoadedMetadata={() => {
+                    const v = videoRef.current;
+                    if (v && v.videoWidth && v.videoHeight) {
+                      setVideoAspect(v.videoWidth / v.videoHeight);
+                      setVideoResolution(`${v.videoWidth}×${v.videoHeight}`);
+                    }
+                  }}
+                  onResize={() => {
+                    const v = videoRef.current;
+                    if (v && v.videoWidth && v.videoHeight) {
+                      setVideoAspect(v.videoWidth / v.videoHeight);
+                    }
+                  }}
+                  className="w-full h-full object-contain"
+                />
+
+                {/* Overlaid Paint & Text Annotation Canvas */}
+                <ScreenAnnotationOverlay
+                  canDraw={canDraw}
+                  tool={tool}
+                  color={brushColor}
+                  brushSize={brushSize}
+                  annotations={annotations}
+                  remoteLaser={remoteLaser}
+                  onAddAnnotation={handleAddAnnotation}
+                  onLaserMove={handleLaserMove}
+                />
+              </div>
+
+              {canDraw && (
+                <ScreenAnnotationToolbar
+                  tool={tool}
+                  setTool={setTool}
+                  color={brushColor}
+                  setColor={setBrushColor}
+                  brushSize={brushSize}
+                  setBrushSize={setBrushSize}
+                  canUndo={annotations.length > 0}
+                  onUndo={handleUndoAnnotation}
+                  onClear={handleClearAnnotations}
+                />
               )}
+            </>
+          )}
+        </div>
 
-              <video
-                ref={videoRef}
-                autoPlay
-                playsInline
-                muted={mode === 'presenting' || muted}
-                onLoadedMetadata={() => {
-                  const v = videoRef.current;
-                  if (v && v.videoWidth && v.videoHeight) {
-                    setVideoAspect(v.videoWidth / v.videoHeight);
-                    setVideoResolution(`${v.videoWidth}×${v.videoHeight}`);
-                  }
-                }}
-                onResize={() => {
-                  const v = videoRef.current;
-                  if (v && v.videoWidth && v.videoHeight) {
-                    setVideoAspect(v.videoWidth / v.videoHeight);
-                  }
-                }}
-                className="w-full h-full object-contain"
-              />
-
-              {/* Overlaid Paint & Text Annotation Canvas */}
-              <ScreenAnnotationOverlay
-                canDraw={canDraw}
-                tool={tool}
-                color={brushColor}
-                brushSize={brushSize}
-                annotations={annotations}
-                remoteLaser={remoteLaser}
-                onAddAnnotation={handleAddAnnotation}
-                onLaserMove={handleLaserMove}
-              />
+        {chatOpen && (
+          <div className="glass-card p-4 lg:col-span-4 xl:col-span-3 flex flex-col h-[440px] lg:h-[70vh] min-h-[360px]">
+            <div className="flex items-center justify-between pb-3 border-b border-glass-border flex-shrink-0">
+              <div className="flex items-center gap-2">
+                <MessageSquare className="w-4 h-4 text-brand-primary" />
+                <h3 className="font-display font-bold text-sm text-ink-primary">
+                  Ephemeral Room Chat
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setChatOpen(false)}
+                aria-label="Close chat"
+                className="p-1 rounded-lg text-ink-muted hover:text-ink-primary hover:bg-glass-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
 
-            {canDraw && (
-              <ScreenAnnotationToolbar
-                tool={tool}
-                setTool={setTool}
-                color={brushColor}
-                setColor={setBrushColor}
-                brushSize={brushSize}
-                setBrushSize={setBrushSize}
-                canUndo={annotations.length > 0}
-                onUndo={handleUndoAnnotation}
-                onClear={handleClearAnnotations}
+            <div
+              ref={chatListRef}
+              className="flex-1 min-h-0 overflow-y-auto py-3 space-y-2.5 pr-1"
+            >
+              {chatMessages.length === 0 ? (
+                <p className="text-xs text-ink-muted text-center py-8 font-mono">
+                  Zero-DB live chat. Messages vanish automatically when the stream ends.
+                </p>
+              ) : (
+                chatMessages.map((msg) => {
+                  const isMine =
+                    msg.sender_sid === socketRef.current?.id || msg.sender_sid === 'local';
+                  return (
+                    <div
+                      key={msg.id}
+                      className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
+                    >
+                      <span className="text-[10px] font-mono text-ink-muted mb-0.5 px-1">
+                        {isMine ? 'You' : msg.sender_name}
+                      </span>
+                      <div
+                        className={`max-w-[88%] px-3 py-2 rounded-2xl text-xs break-words shadow-xs ${
+                          isMine
+                            ? 'bg-brand-primary text-white rounded-br-sm'
+                            : 'bg-surface-card border border-glass-border text-ink-primary rounded-bl-sm'
+                        }`}
+                      >
+                        {msg.text}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <form onSubmit={handleSendChat} className="pt-2.5 border-t border-glass-border flex gap-2">
+              <input
+                type="text"
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                maxLength={500}
+                placeholder="Type a message..."
+                className="flex-1 bg-glass-black border border-glass-border rounded-xl px-3 py-2 text-xs text-ink-primary placeholder:text-ink-muted focus:outline-none focus:border-brand-primary"
               />
-            )}
-          </>
+              <button
+                type="submit"
+                disabled={!chatInput.trim()}
+                aria-label="Send message"
+                className="liquid-button px-3 py-2 disabled:opacity-45"
+              >
+                <Send className="w-3.5 h-3.5" />
+              </button>
+            </form>
+          </div>
         )}
       </div>
     </div>

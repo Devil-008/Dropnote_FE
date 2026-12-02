@@ -64,6 +64,17 @@ interface ScreenAnnotationCanvasProps {
   onLaserMove: (dot: { x: number; y: number; color: string }) => void;
 }
 
+export function renderAnnotationsToCanvas(
+  ctx: CanvasRenderingContext2D,
+  items: AnnotationItem[],
+  w: number,
+  h: number
+) {
+  for (const item of items) {
+    drawItem(ctx, item, w, h);
+  }
+}
+
 function drawItem(
   ctx: CanvasRenderingContext2D,
   item: AnnotationItem,

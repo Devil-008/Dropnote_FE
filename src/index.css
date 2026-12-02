@@ -407,6 +407,70 @@
   padding: 0;
 }
 
+/* Interactive Tiptap Checklists */
+.tiptap-scroll .ProseMirror ul[data-type='taskList'] {
+  list-style: none;
+  padding-left: 0.25rem;
+}
+.tiptap-scroll .ProseMirror ul[data-type='taskList'] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  margin: 0.35rem 0;
+}
+.tiptap-scroll .ProseMirror ul[data-type='taskList'] li > label {
+  flex: 0 0 auto;
+  margin-top: 0.22rem;
+  user-select: none;
+  cursor: pointer;
+}
+.tiptap-scroll .ProseMirror ul[data-type='taskList'] li > label input[type='checkbox'] {
+  accent-color: rgb(var(--brand-primary-rgb));
+  width: 1rem;
+  height: 1rem;
+  cursor: pointer;
+}
+.tiptap-scroll .ProseMirror ul[data-type='taskList'] li > div {
+  flex: 1 1 auto;
+}
+.tiptap-scroll .ProseMirror ul[data-type='taskList'] li[data-checked='true'] > div > p {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+/* Lowlight Syntax Highlighting inside Code Blocks */
+.tiptap-scroll .ProseMirror pre .hljs-comment,
+.tiptap-scroll .ProseMirror pre .hljs-quote {
+  color: #64748b;
+  font-style: italic;
+}
+.tiptap-scroll .ProseMirror pre .hljs-keyword,
+.tiptap-scroll .ProseMirror pre .hljs-selector-tag,
+.tiptap-scroll .ProseMirror pre .hljs-subst {
+  color: #8b5cf6;
+  font-weight: 600;
+}
+.tiptap-scroll .ProseMirror pre .hljs-number,
+.tiptap-scroll .ProseMirror pre .hljs-literal,
+.tiptap-scroll .ProseMirror pre .hljs-variable,
+.tiptap-scroll .ProseMirror pre .hljs-template-variable {
+  color: #f59e0b;
+}
+.tiptap-scroll .ProseMirror pre .hljs-string,
+.tiptap-scroll .ProseMirror pre .hljs-doctag {
+  color: #10b981;
+}
+.tiptap-scroll .ProseMirror pre .hljs-title,
+.tiptap-scroll .ProseMirror pre .hljs-section,
+.tiptap-scroll .ProseMirror pre .hljs-function .hljs-title {
+  color: #38bdf8;
+  font-weight: 600;
+}
+.tiptap-scroll .ProseMirror pre .hljs-type,
+.tiptap-scroll .ProseMirror pre .hljs-built_in {
+  color: #f43f5e;
+}
+
 .tiptap-scroll .ProseMirror p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
   float: left;
@@ -430,6 +494,29 @@
 }
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(var(--text-muted-rgb), 0.45);
+}
+
+@media print {
+  header,
+  footer,
+  .tiptap-toolbar,
+  .no-print,
+  .bg-blobs {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  .tiptap-shell {
+    height: auto !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+  }
+  .tiptap-scroll {
+    overflow: visible !important;
+  }
 }
 
 /* Theme-reactive ambient mesh blobs */
