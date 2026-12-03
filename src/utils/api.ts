@@ -127,6 +127,12 @@ export const adminApi = {
   deleteNote: (token: string) =>
     api.delete(`/admin/notes/${token}`, { headers: adminHeaders() }),
 
+  getScreens: (search = '') =>
+    api.get('/admin/screens', { params: { search }, headers: adminHeaders() }),
+
+  stopScreen: (token: string) =>
+    api.delete(`/admin/screens/${token}`, { headers: adminHeaders() }),
+
   cleanStorage: (mode: 'expired' | 'orphans' | 'all') =>
     api.post('/admin/storage/clean', { mode }, { headers: adminHeaders() }),
 

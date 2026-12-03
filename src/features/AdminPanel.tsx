@@ -25,6 +25,7 @@ import {
   Loader2,
   Share2,
   Users,
+  Monitor,
 } from 'lucide-react';
 import { adminApi, getAdminToken, setAdminToken } from '../utils/api';
 import { formatBytes } from '../utils/format';
@@ -32,14 +33,84 @@ import { SegmentedRing } from '../components/SegmentedRing';
 import { useToastStore } from '../components/Toast';
 import { useConfirmModalStore } from '../store/useConfirmModalStore';
 
-type AdminTab = 'overview' | 'shares' | 'notes' | 'cleanup';
+type AdminTab = 'overview' | 'shares' | 'notes' | 'screens' | 'cleanup';
 
 const CATEGORY_META = [
-  { key: 'documents', label: 'Documents', icon: FileText, color: '#f43f5e', badgeClass: 'bg-rose-500/15 text-rose-500' },
-  { key: 'images', label: 'Images', icon: ImageIcon, color: '#38bdf8', badgeClass: 'bg-sky-500/15 text-sky-500' },
-  { key: 'video_audio', label: 'Video & Audio', icon: Film, color: '#10b981', badgeClass: 'bg-emerald-500/15 text-emerald-500' },
-  { key: 'others', label: 'Others', icon: Archive, color: '#8b5cf6', badgeClass: 'bg-violet-500/15 text-violet-500' },
+  { key: 'documents', label: 'Documents', icon: FileText, color: '#ff5a5f' },
+  { key: 'images', label: 'Images', icon: ImageIcon, color: '#4ba3ff' },
+  { key: 'video_audio', label: 'Video & Audio', icon: Film, color: '#2bd69b' },
+  { key: 'others', label: 'Others', icon: Archive, color: '#8b5cf6' },
 ] as const;
+
+const NOTCH_MASK_SVG = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 88 72'%3E%3Cpath d='M 0 72 L 0 69.92 A 14 14 0 0 1 16.98 56.24 A 33 33 0 0 0 56.55 18.61 A 16 16 0 0 1 72.34 0 L 88 0 L 88 72 Z' fill='%23000'/%3E%3C/svg%3E")`;
+
+const NOTCH_MASK_STYLE: React.CSSProperties = {
+  maskImage: `${NOTCH_MASK_SVG}, linear-gradient(#000, #000), linear-gradient(#000, #000)`,
+  WebkitMaskImage: `${NOTCH_MASK_SVG}, linear-gradient(#000, #000), linear-gradient(#000, #000)`,
+  maskPosition: '0 0, 87px 0, 0 71px',
+  WebkitMaskPosition: '0 0, 87px 0, 0 71px',
+  maskSize: '88px 72px, calc(100% - 87px) 72px, 100% calc(100% - 71px)',
+  WebkitMaskSize: '88px 72px, calc(100% - 87px) 72px, 100% calc(100% - 71px)',
+  maskRepeat: 'no-repeat',
+  WebkitMaskRepeat: 'no-repeat',
+};
+
+interface NotchedStatCardProps {
+  icon: React.ComponentType<{ className?: string }>;
+  accentColor: string;
+  topValue: React.ReactNode;
+  title: string;
+  subLabel: string;
+  subValue: React.ReactNode;
+}
+
+const NotchedStatCard: React.FC<NotchedStatCardProps> = ({
+  icon: Icon,
+  accentColor,
+  topValue,
+  title,
+  subLabel,
+  subValue,
+}) => (
+  <div
+    className="relative group"
+    style={{ filter: 'drop-shadow(0 14px 28px rgba(15, 23, 42, 0.08))' }}
+  >
+    <div
+      className="absolute top-0 left-0 z-10 w-12 h-12 rounded-full flex items-center justify-center text-white transition-transform duration-300 group-hover:scale-105"
+      style={{
+        backgroundColor: accentColor,
+        boxShadow: `0 10px 22px -6px ${accentColor}`,
+      }}
+    >
+      <Icon className="w-5 h-5" />
+    </div>
+
+    <div
+      className="rounded-[24px] bg-surface-card pt-4 px-5 pb-5 flex flex-col justify-between min-h-[172px]"
+      style={NOTCH_MASK_STYLE}
+    >
+      <div className="pl-16 min-h-[34px] flex items-center justify-end">
+        <span className="font-display font-bold text-base sm:text-lg text-ink-primary tracking-tight">
+          {topValue}
+        </span>
+      </div>
+
+      <div className="mt-4 text-center">
+        <div className="font-display font-bold text-base text-ink-primary truncate">
+          {title}
+        </div>
+        <div className="h-px w-full bg-glass-border my-3" />
+        <div className="text-[11px] font-medium text-ink-muted">
+          {subLabel}
+        </div>
+        <div className="text-xs sm:text-sm font-semibold text-ink-primary mt-0.5 truncate">
+          {subValue}
+        </div>
+      </div>
+    </div>
+  </div>
+);
 
 const AdminPanel = () => {
   const showToast = useToastStore((s) => s.showToast);
@@ -56,11 +127,15 @@ const AdminPanel = () => {
   const [dashboard, setDashboard] = useState<any>(null);
   const [shares, setShares] = useState<any[]>([]);
   const [notes, setNotes] = useState<any[]>([]);
+  const [screens, setScreens] = useState<any[]>([]);
   const [logs, setLogs] = useState<any>(null);
 
   const [shareSearch, setShareSearch] = useState('');
   const [noteSearch, setNoteSearch] = useState('');
+  const [screenSearch, setScreenSearch] = useState('');
   const [cleaningMode, setCleaningMode] = useState<string | null>(null);
+  const [chartMetric, setChartMetric] = useState<'all' | 'uploads' | 'downloads' | 'notes'>('all');
+  const [activeBarIndex, setActiveBarIndex] = useState<number | null>(null);
 
   const handleLogout = useCallback(() => {
     setAdminToken(null);
@@ -68,6 +143,7 @@ const AdminPanel = () => {
     setDashboard(null);
     setShares([]);
     setNotes([]);
+    setScreens([]);
     setLogs(null);
   }, []);
 
@@ -75,15 +151,17 @@ const AdminPanel = () => {
     if (!getAdminToken()) return;
     setLoading(true);
     try {
-      const [dashRes, sharesRes, notesRes, logsRes] = await Promise.all([
+      const [dashRes, sharesRes, notesRes, screensRes, logsRes] = await Promise.all([
         adminApi.getDashboard(),
         adminApi.getShares(shareSearch),
         adminApi.getNotes(noteSearch),
+        adminApi.getScreens(screenSearch),
         adminApi.getLogs(),
       ]);
       setDashboard(dashRes.data);
       setShares(sharesRes.data.shares || []);
       setNotes(notesRes.data.notes || []);
+      setScreens(screensRes.data.screens || []);
       setLogs(logsRes.data);
     } catch (err: any) {
       if (err.response?.status === 401) {
@@ -95,7 +173,7 @@ const AdminPanel = () => {
     } finally {
       setLoading(false);
     }
-  }, [shareSearch, noteSearch, handleLogout, showToast]);
+  }, [shareSearch, noteSearch, screenSearch, handleLogout, showToast]);
 
   useEffect(() => {
     if (authed) {
@@ -157,6 +235,27 @@ const AdminPanel = () => {
           fetchAllData();
         } catch {
           showToast('Failed to delete note.', 'error');
+        }
+      },
+    });
+  };
+
+  const handleStopScreen = (token: string) => {
+    openConfirm({
+      title: 'Stop Screen Share Session?',
+      subtitle: `Room #${token}`,
+      message: `End active screen share room #${token}? The presenter and all joined viewers will be disconnected immediately.`,
+      confirmLabel: 'Stop Session',
+      cancelLabel: 'Cancel',
+      variant: 'danger',
+      icon: 'delete',
+      onConfirm: async () => {
+        try {
+          await adminApi.stopScreen(token);
+          showToast(`Stopped screen share ${token}`);
+          fetchAllData();
+        } catch {
+          showToast('Failed to stop screen share.', 'error');
         }
       },
     });
@@ -257,10 +356,29 @@ const AdminPanel = () => {
   const categories = storage?.categories || {};
   const hourlySeries: Array<{ label: string; uploads: number; downloads: number; notes: number }> =
     traffic?.hourly_series || [];
-  const maxSeriesVal = Math.max(
-    1,
-    ...hourlySeries.map((h) => Math.max(h.uploads, h.downloads, h.notes))
-  );
+  const getBucketValue = (b: { uploads: number; downloads: number; notes: number }) =>
+    chartMetric === 'all' ? b.uploads + b.downloads + b.notes : b[chartMetric];
+
+  const bucketValues = hourlySeries.map(getBucketValue);
+  const rawPeakVal = Math.max(0, ...bucketValues);
+  const yStep = Math.max(1, Math.ceil(rawPeakVal / 4));
+  const scaleMax = yStep * 4;
+  const yTicks = [scaleMax, yStep * 3, yStep * 2, yStep, 0];
+
+  let defaultPeakIndex = Math.max(0, hourlySeries.length - 1);
+  if (rawPeakVal > 0) {
+    let bestVal = -1;
+    bucketValues.forEach((val, idx) => {
+      if (val >= bestVal) {
+        bestVal = val;
+        defaultPeakIndex = idx;
+      }
+    });
+  }
+  const highlightedBarIndex =
+    activeBarIndex !== null && activeBarIndex >= 0 && activeBarIndex < hourlySeries.length
+      ? activeBarIndex
+      : defaultPeakIndex;
 
   const partitionTotal = storage?.partition?.total || 0;
   const partitionFree = storage?.partition?.free || 0;
@@ -287,6 +405,7 @@ const AdminPanel = () => {
                 { id: 'overview', label: 'Overview' },
                 { id: 'shares', label: `Shares (${shares.length})` },
                 { id: 'notes', label: `Notes (${notes.length})` },
+                { id: 'screens', label: `Screens (${screens.length})` },
                 { id: 'cleanup', label: 'Storage Clean & Logs' },
               ] as const
             ).map((tab) => (
@@ -390,155 +509,209 @@ const AdminPanel = () => {
               </div>
 
               {/* 4 Category Cards */}
-              <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-4 gap-4">
+              <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-5">
                 {CATEGORY_META.map((cat) => {
-                  const Icon = cat.icon;
                   const stat = categories[cat.key] || { bytes: 0, count: 0 };
                   return (
-                    <div
+                    <NotchedStatCard
                       key={cat.key}
-                      className="glass-card p-5 flex flex-col justify-between gap-4"
-                    >
-                      <div className="flex items-center justify-between">
-                        <div
-                          className={`w-11 h-11 rounded-2xl flex items-center justify-center ${cat.badgeClass}`}
-                        >
-                          <Icon className="w-5 h-5" />
-                        </div>
-                        <span className="font-mono text-xs font-bold text-ink-primary">
-                          {formatBytes(stat.bytes, 1)}
-                        </span>
-                      </div>
-                      <div>
-                        <div className="font-display font-bold text-base text-ink-primary">
-                          {cat.label}
-                        </div>
-                        <div className="text-xs text-ink-muted font-mono mt-0.5">
-                          {stat.count} item(s)
-                        </div>
-                      </div>
-                    </div>
+                      icon={cat.icon}
+                      accentColor={cat.color}
+                      topValue={formatBytes(stat.bytes, 1)}
+                      title={cat.label}
+                      subLabel="Stored files"
+                      subValue={`${stat.count} item${stat.count === 1 ? '' : 's'}`}
+                    />
                   );
                 })}
               </div>
             </div>
 
             {/* Traffic KPI Row */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-4">
-              <div className="glass-card p-5">
-                <div className="flex items-center justify-between text-ink-muted text-xs font-mono uppercase">
-                  <span>Total Visitors</span>
-                  <Users className="w-4 h-4 text-violet-500" />
-                </div>
-                <div className="text-2xl sm:text-3xl font-display font-bold text-ink-primary mt-2">
-                  {traffic?.total_visits ?? 0}
-                </div>
-                <div className="text-xs text-ink-muted mt-1">
-                  {traffic?.unique_visitors ?? 0} unique • {traffic?.visits_24h ?? 0} today (24h)
-                </div>
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              <NotchedStatCard
+                icon={Users}
+                accentColor="#8b5cf6"
+                topValue={traffic?.total_visits ?? 0}
+                title="Total Visitors"
+                subLabel="Unique • Last 24h"
+                subValue={`${traffic?.unique_visitors ?? 0} unique • ${traffic?.visits_24h ?? 0} today`}
+              />
 
-              <div className="glass-card p-5">
-                <div className="flex items-center justify-between text-ink-muted text-xs font-mono uppercase">
-                  <span>Active Shares</span>
-                  <Share2 className="w-4 h-4 text-brand-primary" />
-                </div>
-                <div className="text-2xl sm:text-3xl font-display font-bold text-ink-primary mt-2">
-                  {traffic?.active_shares ?? 0}
-                </div>
-                <div className="text-xs text-ink-muted mt-1">
-                  {traffic?.expired_shares ?? 0} expired awaiting wipe
-                </div>
-              </div>
+              <NotchedStatCard
+                icon={Share2}
+                accentColor="#6366f1"
+                topValue={traffic?.active_shares ?? 0}
+                title="Active Shares"
+                subLabel="Cleanup queue"
+                subValue={`${traffic?.expired_shares ?? 0} expired awaiting wipe`}
+              />
 
-              <div className="glass-card p-5">
-                <div className="flex items-center justify-between text-ink-muted text-xs font-mono uppercase">
-                  <span>Total Downloads</span>
-                  <Download className="w-4 h-4 text-emerald-500" />
-                </div>
-                <div className="text-2xl sm:text-3xl font-display font-bold text-ink-primary mt-2">
-                  {traffic?.total_downloads ?? 0}
-                </div>
-                <div className="text-xs text-ink-muted mt-1">
-                  {formatBytes(traffic?.total_downloaded_bytes || 0, 1)} served
-                </div>
-              </div>
+              <NotchedStatCard
+                icon={Download}
+                accentColor="#2bd69b"
+                topValue={traffic?.total_downloads ?? 0}
+                title="Total Downloads"
+                subLabel="Bandwidth served"
+                subValue={`${formatBytes(traffic?.total_downloaded_bytes || 0, 1)} served`}
+              />
 
-              <div className="glass-card p-5">
-                <div className="flex items-center justify-between text-ink-muted text-xs font-mono uppercase">
-                  <span>Uploaded Volume</span>
-                  <HardDrive className="w-4 h-4 text-sky-500" />
-                </div>
-                <div className="text-2xl sm:text-3xl font-display font-bold text-ink-primary mt-2">
-                  {formatBytes(traffic?.total_uploaded_bytes || 0, 1)}
-                </div>
-                <div className="text-xs text-ink-muted mt-1">
-                  {traffic?.total_shares ?? 0} total share records
-                </div>
-              </div>
+              <NotchedStatCard
+                icon={HardDrive}
+                accentColor="#4ba3ff"
+                topValue={formatBytes(traffic?.total_uploaded_bytes || 0, 1)}
+                title="Uploaded Volume"
+                subLabel="Total share records"
+                subValue={`${traffic?.total_shares ?? 0} share records`}
+              />
 
-              <div className="glass-card p-5">
-                <div className="flex items-center justify-between text-ink-muted text-xs font-mono uppercase">
-                  <span>Live Note Rooms</span>
-                  <Radio className="w-4 h-4 text-brand-secondary" />
-                </div>
-                <div className="text-2xl sm:text-3xl font-display font-bold text-ink-primary mt-2">
-                  {traffic?.total_notes ?? 0}
-                </div>
-                <div className="text-xs text-ink-muted mt-1">
-                  {health?.active_socket_connections ?? 0} active socket clients
-                </div>
-              </div>
+              <NotchedStatCard
+                icon={Radio}
+                accentColor="#a855f7"
+                topValue={traffic?.total_notes ?? 0}
+                title="Live Note Rooms"
+                subLabel="Connected clients"
+                subValue={`${health?.active_socket_connections ?? 0} active socket clients`}
+              />
+
+              <NotchedStatCard
+                icon={Monitor}
+                accentColor="#ff5a5f"
+                topValue={traffic?.active_screen_rooms ?? 0}
+                title="Live Screen Shares"
+                subLabel="Participants joined"
+                subValue={`${traffic?.active_screen_participants ?? 0} joined • ${traffic?.active_screen_viewers ?? 0} viewers`}
+              />
             </div>
 
             {/* 24h Traffic Bar Chart + Health & Quick Clean */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <div className="lg:col-span-8 glass-card p-6 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="lg:col-span-8 glass-card p-6 flex flex-col justify-between space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <h2 className="text-lg font-display font-bold text-ink-primary flex items-center gap-2">
-                      <Activity className="w-5 h-5 text-brand-primary" /> 24-Hour Traffic Activity
+                      <Activity className="w-5 h-5 text-[#ff7043]" /> 24-Hour Traffic Activity
                     </h2>
                     <p className="text-xs text-ink-muted">
-                      Hourly uploads, downloads, and collaborative note creations
+                      Hover or tap any hour column to inspect uploads, downloads &amp; notes
                     </p>
                   </div>
-                  <div className="flex items-center gap-4 text-xs font-mono">
-                    <span className="flex items-center gap-1.5 text-ink-secondary">
-                      <span className="w-2.5 h-2.5 rounded-sm bg-brand-primary" /> Uploads
-                    </span>
-                    <span className="flex items-center gap-1.5 text-ink-secondary">
-                      <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" /> Downloads
-                    </span>
+                  <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-surface-muted/70 border border-glass-border self-start sm:self-auto">
+                    {(
+                      [
+                        { id: 'all', label: 'All' },
+                        { id: 'uploads', label: 'Uploads' },
+                        { id: 'downloads', label: 'Downloads' },
+                        { id: 'notes', label: 'Notes' },
+                      ] as const
+                    ).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setChartMetric(m.id)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${
+                          chartMetric === m.id
+                            ? 'bg-surface-card text-ink-primary shadow-sm'
+                            : 'text-ink-muted hover:text-ink-primary'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
                   </div>
                 </div>
 
-                <div className="h-48 flex items-end gap-1.5 pt-4 overflow-x-auto">
-                  {hourlySeries.map((bucket) => {
-                    const upH = Math.max(4, Math.round((bucket.uploads / maxSeriesVal) * 100));
-                    const dlH = Math.max(4, Math.round((bucket.downloads / maxSeriesVal) * 100));
-                    return (
-                      <div
-                        key={bucket.label}
-                        className="flex-1 min-w-[14px] flex flex-col items-center gap-1.5 group"
-                        title={`${bucket.label} — Uploads: ${bucket.uploads}, Downloads: ${bucket.downloads}, Notes: ${bucket.notes}`}
-                      >
-                        <div className="w-full h-36 flex items-end justify-center gap-0.5">
-                          <div
-                            className="w-1/2 rounded-t-md bg-brand-primary/85 group-hover:bg-brand-primary transition-all"
-                            style={{ height: `${upH}%` }}
-                          />
-                          <div
-                            className="w-1/2 rounded-t-md bg-emerald-500/85 group-hover:bg-emerald-500 transition-all"
-                            style={{ height: `${dlH}%` }}
-                          />
-                        </div>
-                        <span className="text-[9px] font-mono text-ink-muted hidden sm:block">
-                          {bucket.label.slice(0, 2)}
-                        </span>
-                      </div>
-                    );
-                  })}
+                {/* Vertical Gradient Pill Column Chart */}
+                <div className="flex items-start gap-3 sm:gap-4 pt-1">
+                  {/* Y-Axis Scale (aligned with the h-44 bar area below pt-14 headroom) */}
+                  <div className="mt-14 h-44 flex flex-col justify-between text-[11px] font-mono text-ink-muted select-none shrink-0 text-right min-w-[26px]">
+                    {yTicks.map((tick) => (
+                      <span key={tick} className="leading-none">
+                        {tick}
+                      </span>
+                    ))}
+                  </div>
+
+                  {/* Scrollable Columns Plot */}
+                  <div
+                    className="flex-1 overflow-x-auto pb-1"
+                    onMouseLeave={() => setActiveBarIndex(null)}
+                  >
+                    <div className="flex items-end gap-1.5 sm:gap-2 min-w-[540px] sm:min-w-0 pt-14">
+                      {hourlySeries.map((bucket, idx) => {
+                        const val = bucketValues[idx] ?? 0;
+                        const pct = rawPeakVal === 0 ? 12 : Math.max(8, Math.round((val / scaleMax) * 100));
+                        const isActive = idx === highlightedBarIndex;
+                        const tooltipAlign =
+                          idx <= 1
+                            ? 'left-0'
+                            : idx >= hourlySeries.length - 2
+                              ? 'right-0'
+                              : 'left-1/2 -translate-x-1/2';
+
+                        return (
+                          <button
+                            key={bucket.label}
+                            type="button"
+                            onMouseEnter={() => setActiveBarIndex(idx)}
+                            onFocus={() => setActiveBarIndex(idx)}
+                            onClick={() => setActiveBarIndex(idx)}
+                            className="flex-1 min-w-[18px] flex flex-col items-center gap-2.5 group focus:outline-none cursor-pointer"
+                            aria-label={`${bucket.label}: ${val} events (Uploads ${bucket.uploads}, Downloads ${bucket.downloads}, Notes ${bucket.notes})`}
+                          >
+                            <div className="relative w-full h-44 flex items-end justify-center">
+                              {/* Floating Callout Pill + Coral Cap Indicator above Active Bar */}
+                              {isActive && (
+                                <>
+                                  <div
+                                    className={`absolute z-20 ${tooltipAlign} pointer-events-none transition-all duration-200`}
+                                    style={{ bottom: `calc(${pct}% + 13px)` }}
+                                  >
+                                    <div className="px-2.5 py-1 rounded-xl bg-surface-card text-ink-primary shadow-lg border border-glass-border text-[11px] font-bold font-mono whitespace-nowrap flex items-center gap-1.5">
+                                      <span>{val}</span>
+                                      <span className="text-[10px] font-normal text-ink-muted">
+                                        {bucket.label}
+                                      </span>
+                                      {chartMetric === 'all' && (
+                                        <span className="text-[9px] font-normal text-ink-muted hidden sm:inline">
+                                          ({bucket.uploads}u·{bucket.downloads}d·{bucket.notes}n)
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                  <div
+                                    className="absolute left-1/2 -translate-x-1/2 w-3.5 sm:w-4 h-[3px] rounded-full bg-[#e86b42] transition-all duration-200 pointer-events-none"
+                                    style={{ bottom: `calc(${pct}% + 5px)` }}
+                                  />
+                                </>
+                              )}
+
+                              {/* Rounded-top Gradient Fade Column */}
+                              <div
+                                className="w-full max-w-[30px] rounded-t-lg sm:rounded-t-xl transition-all duration-300"
+                                style={{
+                                  height: `${pct}%`,
+                                  background: isActive
+                                    ? 'linear-gradient(180deg, #ff7043 0%, rgba(255, 112, 67, 0.52) 52%, rgba(255, 112, 67, 0.03) 100%)'
+                                    : 'linear-gradient(180deg, rgba(148, 163, 184, 0.72) 0%, rgba(148, 163, 184, 0.28) 55%, rgba(148, 163, 184, 0.02) 100%)',
+                                }}
+                              />
+                            </div>
+
+                            <span
+                              className={`text-[10px] font-mono transition-colors ${
+                                isActive
+                                  ? 'text-ink-primary font-bold'
+                                  : 'text-ink-muted group-hover:text-ink-secondary'
+                              }`}
+                            >
+                              {bucket.label.slice(0, 2)}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -602,6 +775,68 @@ const AdminPanel = () => {
                   </button>
                 </div>
               </div>
+            </div>
+
+            {/* Active Screen Share Sessions Live Overview */}
+            <div className="glass-card p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-lg font-display font-bold text-ink-primary flex items-center gap-2">
+                    <Monitor className="w-5 h-5 text-emerald-500" /> Active Screen Share Sessions
+                  </h2>
+                  <p className="text-xs text-ink-muted">
+                    Live P2P rooms currently sharing and total joined participants per room
+                  </p>
+                </div>
+                <div className="flex items-center gap-3 text-xs font-mono">
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-500 font-bold">
+                    {traffic?.active_screen_rooms ?? 0} active rooms
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full bg-surface-muted border border-glass-border text-ink-secondary">
+                    {traffic?.active_screen_participants ?? 0} total joined
+                  </span>
+                </div>
+              </div>
+
+              {screens.length === 0 ? (
+                <div className="py-6 text-center text-xs sm:text-sm text-ink-muted rounded-2xl bg-surface-muted/40 border border-glass-border">
+                  No active screen share sessions right now.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {screens.map((sc) => (
+                    <div
+                      key={sc.token}
+                      className="p-4 rounded-2xl bg-surface-muted/60 border border-glass-border flex items-center justify-between gap-3"
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                          <span className="font-mono font-bold text-brand-primary text-sm">
+                            #{sc.token}
+                          </span>
+                        </div>
+                        <div className="text-xs font-semibold text-ink-primary">
+                          {sc.participant_count} joined{' '}
+                          <span className="text-ink-muted font-normal">
+                            (1 presenter + {sc.viewer_count} viewer{sc.viewer_count === 1 ? '' : 's'})
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-ink-muted font-mono">
+                          {sc.started_at ? `Started ${new Date(sc.started_at).toLocaleTimeString()}` : 'Live'}
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => handleStopScreen(sc.token)}
+                        className="px-2.5 py-1.5 rounded-lg bg-rose-500/10 text-rose-500 hover:bg-rose-500/20 text-xs font-semibold shrink-0"
+                        title="End Screen Share"
+                      >
+                        Stop
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </motion.div>
         )}
@@ -763,6 +998,93 @@ const AdminPanel = () => {
                             className="px-3 py-1.5 rounded-lg bg-rose-500/10 text-rose-500 hover:bg-rose-500/20 text-xs font-semibold inline-flex items-center gap-1"
                           >
                             <Trash2 className="w-3.5 h-3.5" /> Close Room
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </motion.div>
+        )}
+
+        {activeTab === 'screens' && (
+          <motion.div
+            key="screens"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            className="glass-card p-5 sm:p-6 space-y-4"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-display font-bold text-ink-primary flex items-center gap-2">
+                  <Monitor className="w-5 h-5 text-emerald-500" /> Live Screen Share Rooms
+                </h2>
+                <p className="text-xs text-ink-muted mt-0.5">
+                  {traffic?.active_screen_rooms ?? screens.length} active session
+                  {(traffic?.active_screen_rooms ?? screens.length) === 1 ? '' : 's'} •{' '}
+                  {traffic?.active_screen_participants ?? 0} total participants joined
+                </p>
+              </div>
+              <div className="relative w-full sm:w-72">
+                <Search className="w-4 h-4 text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={screenSearch}
+                  onChange={(e) => setScreenSearch(e.target.value)}
+                  placeholder="Search screen code..."
+                  className="w-full pl-10 pr-4 py-2 rounded-xl bg-glass-black border border-glass-border text-sm text-ink-primary focus:outline-none focus:border-brand-primary"
+                />
+              </div>
+            </div>
+
+            {screens.length === 0 ? (
+              <div className="py-12 text-center text-sm text-ink-muted">
+                No active screen share sessions found.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr className="border-b border-glass-border text-xs font-mono uppercase text-ink-muted">
+                      <th className="py-3 pr-4">Room Code</th>
+                      <th className="py-3 px-3">Joined Total</th>
+                      <th className="py-3 px-3">Viewers</th>
+                      <th className="py-3 px-3">Activity</th>
+                      <th className="py-3 px-3">Started At</th>
+                      <th className="py-3 pl-3 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-glass-border/60">
+                    {screens.map((sc) => (
+                      <tr key={sc.token} className="hover:bg-glass-white transition-colors">
+                        <td className="py-3.5 pr-4 font-mono font-bold text-brand-primary">
+                          <span className="inline-flex items-center gap-2">
+                            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                            #{sc.token}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-3 font-mono text-xs font-semibold text-ink-primary">
+                          {sc.participant_count} joined (1 + {sc.viewer_count})
+                        </td>
+                        <td className="py-3.5 px-3 font-mono text-xs text-ink-secondary">
+                          {sc.viewer_count} viewer{sc.viewer_count === 1 ? '' : 's'}
+                        </td>
+                        <td className="py-3.5 px-3 font-mono text-xs text-ink-muted">
+                          {sc.chat_count} msgs • {sc.annotation_count} marks
+                          {sc.allow_viewer_draw ? ' • Co-draw ON' : ''}
+                        </td>
+                        <td className="py-3.5 px-3 text-xs text-ink-muted">
+                          {sc.started_at ? new Date(sc.started_at).toLocaleString() : '--'}
+                        </td>
+                        <td className="py-3.5 pl-3 text-right">
+                          <button
+                            onClick={() => handleStopScreen(sc.token)}
+                            className="px-3 py-1.5 rounded-lg bg-rose-500/10 text-rose-500 hover:bg-rose-500/20 text-xs font-semibold inline-flex items-center gap-1"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> Stop Session
                           </button>
                         </td>
                       </tr>
