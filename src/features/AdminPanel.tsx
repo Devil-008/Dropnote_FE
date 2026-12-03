@@ -36,10 +36,38 @@ import { useConfirmModalStore } from '../store/useConfirmModalStore';
 type AdminTab = 'overview' | 'shares' | 'notes' | 'screens' | 'cleanup';
 
 const CATEGORY_META = [
-  { key: 'documents', label: 'Documents', icon: FileText, color: '#ff5a5f' },
-  { key: 'images', label: 'Images', icon: ImageIcon, color: '#4ba3ff' },
-  { key: 'video_audio', label: 'Video & Audio', icon: Film, color: '#2bd69b' },
-  { key: 'others', label: 'Others', icon: Archive, color: '#8b5cf6' },
+  {
+    key: 'documents',
+    label: 'Documents',
+    icon: FileText,
+    color: 'rgb(var(--brand-primary-rgb))',
+    badgeBg: 'rgb(var(--brand-primary-rgb))',
+    shadowColor: 'rgb(var(--brand-primary-rgb) / 0.42)',
+  },
+  {
+    key: 'images',
+    label: 'Images',
+    icon: ImageIcon,
+    color: 'rgb(var(--brand-secondary-rgb))',
+    badgeBg: 'rgb(var(--brand-secondary-rgb))',
+    shadowColor: 'rgb(var(--brand-secondary-rgb) / 0.42)',
+  },
+  {
+    key: 'video_audio',
+    label: 'Video & Audio',
+    icon: Film,
+    color: 'rgb(var(--brand-accent-rgb))',
+    badgeBg: 'rgb(var(--brand-accent-rgb))',
+    shadowColor: 'rgb(var(--brand-accent-rgb) / 0.42)',
+  },
+  {
+    key: 'others',
+    label: 'Others',
+    icon: Archive,
+    color: 'rgb(var(--brand-primary-rgb) / 0.55)',
+    badgeBg: 'linear-gradient(135deg, rgb(var(--brand-primary-rgb)), rgb(var(--brand-secondary-rgb)))',
+    shadowColor: 'rgb(var(--brand-secondary-rgb) / 0.38)',
+  },
 ] as const;
 
 const NOTCH_MASK_SVG = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 88 72'%3E%3Cpath d='M 0 72 L 0 69.92 A 14 14 0 0 1 16.98 56.24 A 33 33 0 0 0 56.55 18.61 A 16 16 0 0 1 72.34 0 L 88 0 L 88 72 Z' fill='%23000'/%3E%3C/svg%3E")`;
@@ -57,7 +85,8 @@ const NOTCH_MASK_STYLE: React.CSSProperties = {
 
 interface NotchedStatCardProps {
   icon: React.ComponentType<{ className?: string }>;
-  accentColor: string;
+  accentBackground: string;
+  shadowColor: string;
   topValue: React.ReactNode;
   title: string;
   subLabel: string;
@@ -66,7 +95,8 @@ interface NotchedStatCardProps {
 
 const NotchedStatCard: React.FC<NotchedStatCardProps> = ({
   icon: Icon,
-  accentColor,
+  accentBackground,
+  shadowColor,
   topValue,
   title,
   subLabel,
@@ -77,10 +107,11 @@ const NotchedStatCard: React.FC<NotchedStatCardProps> = ({
     style={{ filter: 'drop-shadow(0 14px 28px rgba(15, 23, 42, 0.08))' }}
   >
     <div
-      className="absolute top-0 left-0 z-10 w-12 h-12 rounded-full flex items-center justify-center text-white transition-transform duration-300 group-hover:scale-105"
+      className="absolute top-0 left-0 z-10 w-12 h-12 rounded-full flex items-center justify-center transition-transform duration-300 group-hover:scale-105"
       style={{
-        backgroundColor: accentColor,
-        boxShadow: `0 10px 22px -6px ${accentColor}`,
+        background: accentBackground,
+        color: 'var(--cta-text)',
+        boxShadow: `0 10px 22px -6px ${shadowColor}`,
       }}
     >
       <Icon className="w-5 h-5" />
@@ -461,10 +492,10 @@ const AdminPanel = () => {
                   centerLabel={`${freePct}%`}
                   centerSublabel="Free Disk Space"
                   segments={[
-                    { value: categories.documents?.bytes || 0, color: '#f43f5e' },
-                    { value: categories.images?.bytes || 0, color: '#38bdf8' },
-                    { value: categories.video_audio?.bytes || 0, color: '#10b981' },
-                    { value: categories.others?.bytes || 0, color: '#8b5cf6' },
+                    { value: categories.documents?.bytes || 0, color: CATEGORY_META[0].color },
+                    { value: categories.images?.bytes || 0, color: CATEGORY_META[1].color },
+                    { value: categories.video_audio?.bytes || 0, color: CATEGORY_META[2].color },
+                    { value: categories.others?.bytes || 0, color: CATEGORY_META[3].color },
                     { value: Math.max(1, storage?.orphaned_bytes || 0), color: '#f59e0b' },
                   ]}
                 />
@@ -516,7 +547,8 @@ const AdminPanel = () => {
                     <NotchedStatCard
                       key={cat.key}
                       icon={cat.icon}
-                      accentColor={cat.color}
+                      accentBackground={cat.badgeBg}
+                      shadowColor={cat.shadowColor}
                       topValue={formatBytes(stat.bytes, 1)}
                       title={cat.label}
                       subLabel="Stored files"
@@ -531,7 +563,8 @@ const AdminPanel = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
               <NotchedStatCard
                 icon={Users}
-                accentColor="#8b5cf6"
+                accentBackground="rgb(var(--brand-primary-rgb))"
+                shadowColor="rgb(var(--brand-primary-rgb) / 0.42)"
                 topValue={traffic?.total_visits ?? 0}
                 title="Total Visitors"
                 subLabel="Unique • Last 24h"
@@ -540,7 +573,8 @@ const AdminPanel = () => {
 
               <NotchedStatCard
                 icon={Share2}
-                accentColor="#6366f1"
+                accentBackground="rgb(var(--brand-secondary-rgb))"
+                shadowColor="rgb(var(--brand-secondary-rgb) / 0.42)"
                 topValue={traffic?.active_shares ?? 0}
                 title="Active Shares"
                 subLabel="Cleanup queue"
@@ -549,7 +583,8 @@ const AdminPanel = () => {
 
               <NotchedStatCard
                 icon={Download}
-                accentColor="#2bd69b"
+                accentBackground="rgb(var(--brand-accent-rgb))"
+                shadowColor="rgb(var(--brand-accent-rgb) / 0.42)"
                 topValue={traffic?.total_downloads ?? 0}
                 title="Total Downloads"
                 subLabel="Bandwidth served"
@@ -558,7 +593,8 @@ const AdminPanel = () => {
 
               <NotchedStatCard
                 icon={HardDrive}
-                accentColor="#4ba3ff"
+                accentBackground="linear-gradient(135deg, rgb(var(--brand-primary-rgb)), rgb(var(--brand-secondary-rgb)))"
+                shadowColor="rgb(var(--brand-primary-rgb) / 0.38)"
                 topValue={formatBytes(traffic?.total_uploaded_bytes || 0, 1)}
                 title="Uploaded Volume"
                 subLabel="Total share records"
@@ -567,7 +603,8 @@ const AdminPanel = () => {
 
               <NotchedStatCard
                 icon={Radio}
-                accentColor="#a855f7"
+                accentBackground="linear-gradient(135deg, rgb(var(--brand-secondary-rgb)), rgb(var(--brand-accent-rgb)))"
+                shadowColor="rgb(var(--brand-secondary-rgb) / 0.38)"
                 topValue={traffic?.total_notes ?? 0}
                 title="Live Note Rooms"
                 subLabel="Connected clients"
@@ -576,7 +613,8 @@ const AdminPanel = () => {
 
               <NotchedStatCard
                 icon={Monitor}
-                accentColor="#ff5a5f"
+                accentBackground="linear-gradient(135deg, rgb(var(--brand-primary-rgb)), rgb(var(--brand-accent-rgb)))"
+                shadowColor="rgb(var(--brand-accent-rgb) / 0.38)"
                 topValue={traffic?.active_screen_rooms ?? 0}
                 title="Live Screen Shares"
                 subLabel="Participants joined"
