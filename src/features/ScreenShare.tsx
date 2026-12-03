@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { API_BASE_URL, screenApi } from '../utils/api';
 import { useToastStore } from '../components/Toast';
+import { useConfirmModalStore } from '../store/useConfirmModalStore';
 import {
   ANNOTATION_COLORS,
   AnnotationItem,
@@ -220,6 +221,28 @@ const ScreenShare = () => {
     }
     return iceConfigRef.current;
   }, []);
+
+  useEffect(() => {
+    const { setActiveConnection, clearActiveConnection } = useConfirmModalStore.getState();
+    if (mode === 'presenting' && roomToken) {
+      setActiveConnection({
+        featureName: 'Screen Share',
+        routePrefix: '/screen',
+        roomCode: roomToken,
+        details: `You are currently sharing your screen in room #${roomToken}.`,
+      });
+    } else if (mode === 'viewing' && roomToken && !streamError) {
+      setActiveConnection({
+        featureName: 'Screen Share',
+        routePrefix: '/screen',
+        roomCode: roomToken,
+        details: `You are currently connected to Screen Share room #${roomToken}.`,
+      });
+    } else {
+      clearActiveConnection('/screen');
+    }
+    return () => clearActiveConnection('/screen');
+  }, [mode, roomToken, streamError]);
 
   useEffect(() => {
     if (chatOpen) {

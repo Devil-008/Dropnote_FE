@@ -11,15 +11,20 @@ import {
   Home,
   Share2,
   FileText,
+  PenTool,
   MonitorUp,
 } from 'lucide-react';
 import { THEMES, useThemeStore } from '../store/useThemeStore';
-import { getWorkspaceLabel, openWorkspaceExitConfirm } from '../store/useConfirmModalStore';
+import {
+  openConnectionSwitchConfirm,
+  useConfirmModalStore,
+} from '../store/useConfirmModalStore';
 
 const NAV_ITEMS = [
   { label: 'Home', path: '/', icon: Home },
   { label: 'Share Files', path: '/share', icon: Share2 },
   { label: 'Live Notes', path: '/notes', icon: FileText },
+  { label: 'Whiteboard', path: '/board', icon: PenTool },
   { label: 'Screen Share', path: '/screen', icon: MonitorUp },
 
 ];
@@ -28,6 +33,7 @@ export const Navbar = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { theme, setTheme } = useThemeStore();
+  const activeConnection = useConfirmModalStore((s) => s.activeConnection);
   const [themeOpen, setThemeOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -46,38 +52,52 @@ export const Navbar = () => {
     setMobileOpen(false);
   }, [location.pathname, location.hash]);
 
-  const handleBrandClick = (e: React.MouseEvent) => {
-    e.preventDefault();
+  const attemptNavigate = (targetPath: string, targetLabel: string, scrollTop = false) => {
     setMobileOpen(false);
-    const activeWorkspace = getWorkspaceLabel(location.pathname);
-    if (activeWorkspace) {
-      openWorkspaceExitConfirm(activeWorkspace, () => {
-        navigate('/');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (activeConnection && location.pathname !== targetPath) {
+      openConnectionSwitchConfirm(activeConnection, targetLabel, () => {
+        navigate(targetPath);
+        if (scrollTop) {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
       });
       return;
     }
-    if (location.pathname !== '/') {
-      navigate('/');
+
+    if (location.pathname !== targetPath) {
+      navigate(targetPath);
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (scrollTop) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
-  const handleNavClick = (path: string) => {
+  const handleBrandClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+    attemptNavigate('/', 'Home', true);
+  };
+
+  const handleNavClick = (path: string, label: string) => {
     if (path === '/#faqs') {
-      if (location.pathname !== '/') {
-        navigate('/');
-        setTimeout(() => {
+      const goToFaq = () => {
+        if (location.pathname !== '/') {
+          navigate('/');
+          setTimeout(() => {
+            document.getElementById('faqs')?.scrollIntoView({ behavior: 'smooth' });
+          }, 120);
+        } else {
           document.getElementById('faqs')?.scrollIntoView({ behavior: 'smooth' });
-        }, 120);
+        }
+        setMobileOpen(false);
+      };
+      if (activeConnection) {
+        openConnectionSwitchConfirm(activeConnection, 'FAQs', goToFaq);
       } else {
-        document.getElementById('faqs')?.scrollIntoView({ behavior: 'smooth' });
+        goToFaq();
       }
-      setMobileOpen(false);
       return;
     }
-    navigate(path);
-    setMobileOpen(false);
+    attemptNavigate(path, label);
   };
 
   const isNavActive = (path: string) => {
@@ -119,7 +139,7 @@ export const Navbar = () => {
             return (
               <button
                 key={item.path}
-                onClick={() => handleNavClick(item.path)}
+                onClick={() => handleNavClick(item.path, item.label)}
                 className={`relative px-4 py-2 rounded-full text-sm font-medium transition-colors flex items-center gap-2 ${
                   active ? 'text-[var(--pill-active-text)]' : 'text-ink-muted hover:text-ink-primary'
                 }`}
@@ -265,7 +285,7 @@ export const Navbar = () => {
               return (
                 <button
                   key={item.path}
-                  onClick={() => handleNavClick(item.path)}
+                  onClick={() => handleNavClick(item.path, item.label)}
                   className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition-colors ${
                     active
                       ? 'text-[var(--pill-active-text)]'
@@ -278,13 +298,14 @@ export const Navbar = () => {
                 </button>
               );
             })}
-            <Link
-              to="/share"
+            <button
+              type="button"
+              onClick={() => attemptNavigate('/share', 'Share Files')}
               className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-2xl text-sm font-semibold liquid-button mt-2"
             >
               <Upload className="w-4 h-4" />
               <span>Upload & Share File</span>
-            </Link>
+            </button>
           </motion.div>
         )}
       </AnimatePresence>

@@ -451,8 +451,24 @@ const Notepad = () => {
       }
       newSocket.disconnect();
       socketRef.current = null;
+      useConfirmModalStore.getState().clearActiveConnection('/notes');
     };
   }, [token, loading, locked, error, accessToken, userId, userColor, userInitials, navigate, showToast]);
+
+  useEffect(() => {
+    const { setActiveConnection, clearActiveConnection } = useConfirmModalStore.getState();
+    if (connected && token && !loading && !locked && !error) {
+      setActiveConnection({
+        featureName: 'Live Notes',
+        routePrefix: '/notes',
+        roomCode: token,
+        details: `You are currently joined in Live Note room #${token}.`,
+      });
+    } else {
+      clearActiveConnection('/notes');
+    }
+    return () => clearActiveConnection('/notes');
+  }, [connected, token, loading, locked, error]);
 
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();

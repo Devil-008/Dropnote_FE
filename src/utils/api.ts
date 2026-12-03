@@ -99,6 +99,24 @@ export const noteApi = {
     }),
 };
 
+export const boardApi = {
+  createBoard: (password?: string) =>
+    api.post('/boards/', password ? { password } : {}),
+
+  getBoard: (token: string, accessToken?: string) =>
+    api.get(`/boards/${token}`, {
+      headers: accessToken ? { 'X-Board-Access': accessToken } : undefined,
+    }),
+
+  unlockBoard: (token: string, password: string) =>
+    api.post(`/boards/${token}/unlock`, { password }),
+
+  deleteBoard: (token: string, accessToken?: string) =>
+    api.delete(`/boards/${token}`, {
+      headers: accessToken ? { 'X-Board-Access': accessToken } : undefined,
+    }),
+};
+
 export const screenApi = {
   getIceServers: () => api.get('/health/ice'),
 };

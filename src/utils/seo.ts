@@ -41,6 +41,25 @@ function getRouteMeta(pathname: string): RouteMeta {
     };
   }
 
+  if (pathname === '/board') {
+    return {
+      title: 'Instant Collaborative Whiteboard | DropNote Canvas',
+      description:
+        'Draw shapes, arrows, sticky notes, freehand sketches, and text together in real time and export crisp PNG or SVG in one click.',
+      robots: 'index, follow',
+      canonicalPath: '/board',
+    };
+  }
+
+  if (pathname.startsWith('/board/')) {
+    return {
+      title: 'Live Whiteboard | DropNote',
+      description: 'Real-time collaborative whiteboard canvas on DropNote.',
+      robots: 'noindex, nofollow',
+      canonicalPath: pathname,
+    };
+  }
+
   if (pathname === '/screen') {
     return {
       title: 'Live P2P Screen Share & Paint Annotations | DropNote',

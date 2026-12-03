@@ -32,6 +32,7 @@ import { formatBytes, formatCountdown, formatEta, formatSpeed } from '../utils/f
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { SegmentedRing } from '../components/SegmentedRing';
 import { useToastStore } from '../components/Toast';
+import { useConfirmModalStore } from '../store/useConfirmModalStore';
 import { SplitFlapText } from '../components/SplitFlapText';
 import { SixDigitCodeInput } from '../components/SixDigitCodeInput';
 import { playSuccessChime, unlockAudio } from '../utils/sound';
@@ -95,6 +96,20 @@ const FileUpload = () => {
   });
 
   const totalSelectedBytes = files.reduce((acc, f) => acc + f.size, 0);
+
+  useEffect(() => {
+    const { setActiveConnection, clearActiveConnection } = useConfirmModalStore.getState();
+    if (uploadStatus === 'uploading') {
+      setActiveConnection({
+        featureName: 'File Transfer',
+        routePrefix: '/share',
+        details: 'A file upload is currently in progress.',
+      });
+    } else {
+      clearActiveConnection('/share');
+    }
+    return () => clearActiveConnection('/share');
+  }, [uploadStatus]);
 
   useEffect(() => {
     const codeParam = searchParams.get('code');

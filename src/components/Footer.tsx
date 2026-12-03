@@ -152,6 +152,15 @@ export const Footer = () => {
               </li>
               <li>
                 <Link
+                  to="/board"
+                  className="group inline-flex items-center gap-1 hover:text-brand-primary transition-colors"
+                >
+                  <span>Whiteboard</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all" />
+                </Link>
+              </li>
+              <li>
+                <Link
                   to="/screen"
                   className="group inline-flex items-center gap-1 hover:text-brand-primary transition-colors"
                 >

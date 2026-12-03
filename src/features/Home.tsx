@@ -16,9 +16,13 @@ import {
   QrCode,
   Download,
   MonitorUp,
+  PenTool,
   Pencil,
   Highlighter,
   Type,
+  StickyNote,
+  FileImage,
+  Shapes,
 } from 'lucide-react';
 import { SegmentedRing } from '../components/SegmentedRing';
 import { FaqSection } from '../components/FaqSection';
@@ -114,7 +118,7 @@ const Home = () => {
         </h1>
 
         <p className="text-base sm:text-lg text-ink-muted max-w-2xl mx-auto mt-5 leading-relaxed">
-          Drop files up to 1 GB with live transfer speed &amp; ETA, or edit notes together in real time using instant 6-digit codes. No sign-ups, automatic wipe.
+          Drop files up to 1 GB with live transfer speed &amp; ETA, edit live notepads, sketch on a collaborative whiteboard, or share your screen P2P using instant 6-digit codes. No sign-ups, automatic wipe.
         </p>
 
         {/* Primary Hero CTAs + Quick Code Jump */}
@@ -139,6 +143,14 @@ const Home = () => {
           >
             <FileText className="w-4 h-4 text-brand-secondary" />
             <span>Open Live Notepad</span>
+          </Link>
+
+          <Link
+            to="/board"
+            className="w-full sm:w-auto btn-secondary px-7 py-3.5 text-sm sm:text-base"
+          >
+            <PenTool className="w-4 h-4 text-brand-primary" />
+            <span>Whiteboard</span>
           </Link>
 
           <Link
@@ -449,6 +461,119 @@ const Home = () => {
                   Look here ✓
                 </div>
               </div>
+            </div>
+          </div>
+        </motion.div>
+
+        {/* Instant Collaborative Whiteboard Bento Banner */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.2 }}
+          transition={{ duration: 0.5, delay: 0.06 }}
+          className="mt-6 glass-card p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center"
+        >
+          {/* Mini Whiteboard Canvas Preview */}
+          <div className="lg:col-span-5 order-2 lg:order-1">
+            <div className="relative rounded-2xl bg-surface-muted/65 border border-glass-border p-4 overflow-hidden">
+              <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-glass-border">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-surface-card border border-glass-border">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="text-[10px] font-mono text-brand-primary font-bold">
+                    Board #739201
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="px-2 py-0.5 rounded-md bg-brand-primary/15 text-brand-primary text-[10px] font-mono font-bold">
+                    PNG
+                  </span>
+                  <span className="px-2 py-0.5 rounded-md bg-brand-secondary/15 text-brand-secondary text-[10px] font-mono font-bold">
+                    SVG
+                  </span>
+                </div>
+              </div>
+
+              <div
+                className="relative h-28 rounded-xl bg-surface-card/95 border border-glass-border p-3 flex items-center justify-between overflow-hidden shadow-xs"
+                style={{
+                  backgroundImage:
+                    'radial-gradient(rgba(148,163,184,0.28) 1px, transparent 1px)',
+                  backgroundSize: '14px 14px',
+                }}
+              >
+                {/* Mini Sticky Note */}
+                <div className="relative z-10 w-28 h-20 rounded-xl bg-[#fef08a] border border-black/10 p-2.5 shadow-sm -rotate-2">
+                  <div className="text-[10px] font-bold text-slate-900 leading-tight">
+                    UI Flow
+                  </div>
+                  <div className="text-[9px] text-slate-700 mt-1 font-mono">
+                    Ship v2.0 ✓
+                  </div>
+                </div>
+
+                {/* Animated Arrow Connector */}
+                <svg
+                  className="w-16 h-12 pointer-events-none shrink-0"
+                  viewBox="0 0 64 48"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <motion.path
+                    d="M 6 28 Q 28 10 54 22"
+                    stroke="#6366f1"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    pathLength={100}
+                    strokeDasharray={100}
+                    initial={{ strokeDashoffset: 100 }}
+                    animate={{ strokeDashoffset: [100, 0, 0] }}
+                    transition={{ repeat: Infinity, duration: 3.2, times: [0, 0.5, 1] }}
+                  />
+                  <polygon points="56,23 48,17 50,27" fill="#6366f1" />
+                </svg>
+
+                {/* Mini Shape Node + Collaborator Cursor */}
+                <div className="relative z-10 px-3 py-2 rounded-xl border-2 border-brand-primary bg-brand-primary/10 text-xs font-bold text-brand-primary">
+                  Deploy
+                  <motion.div
+                    className="absolute -bottom-3 -right-2 px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[9px] font-mono font-bold shadow"
+                    animate={{ x: [0, -6, 0], y: [0, -4, 0] }}
+                    transition={{ repeat: Infinity, duration: 3, ease: 'easeInOut' }}
+                  >
+                    AK
+                  </motion.div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="lg:col-span-7 order-1 lg:order-2 space-y-4">
+            <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-brand-secondary font-semibold">
+              <PenTool className="w-4 h-4" /> Real-Time Collaborative Canvas
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-display font-bold text-ink-primary">
+              Instant Collaborative Whiteboard &amp; Sticky Notes
+            </h2>
+            <p className="text-sm sm:text-base text-ink-muted leading-relaxed max-w-2xl">
+              Sketch diagrams, drop colorful sticky notes, draw shapes &amp; arrows, and type editable text together in real time—with refresh persistence, 30-min post-close auto-wipe, and 1-click PNG / SVG export.
+            </p>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-amber-500/12 text-amber-600 dark:text-amber-400">
+                <StickyNote className="w-3.5 h-3.5" /> Sticky Notes
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-brand-primary/12 text-brand-primary">
+                <Shapes className="w-3.5 h-3.5" /> Shapes &amp; Arrows
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+                <FileImage className="w-3.5 h-3.5" /> PNG / SVG Export
+              </span>
+              <Link
+                to="/board"
+                className="ml-auto sm:ml-2 px-5 py-2 text-xs sm:text-sm liquid-button"
+              >
+                <span>Open Whiteboard</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
             </div>
           </div>
         </motion.div>

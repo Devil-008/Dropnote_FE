@@ -12,7 +12,7 @@ const FAQS: FaqItem[] = [
   {
     question: 'What is DropNote (dropnote.tech) and who developed it?',
     answer:
-      'DropNote (dropnote.tech) is an instant, zero-account ephemeral workspace developed by Devil-008 (https://github.com/Devil-008). It combines three real-time tools: 1 GB ephemeral file sharing with 6-digit codes & QR codes, WebSocket collaborative notepads, and P2P WebRTC screen sharing with live paint and text annotations.',
+      'DropNote (dropnote.tech) is an instant, zero-account ephemeral workspace developed by Devil-008 (https://github.com/Devil-008). It combines four real-time tools: 1 GB ephemeral file sharing with 6-digit codes & QR codes, WebSocket collaborative notepads, an instant collaborative whiteboard with PNG/SVG export, and P2P WebRTC screen sharing with live annotations.',
   },
   {
     question: 'How long do shared files remain available?',
@@ -38,6 +38,11 @@ const FAQS: FaqItem[] = [
     question: 'How does the Real-time Notepad sync work?',
     answer:
       'Live Notepads use WebSockets (Socket.IO) to broadcast edits instantaneously to everyone inside the same 6-digit room, complete with active collaborator presence avatars, rich-text formatting tools, and direct link sharing. If closed without deleting, rooms automatically expire 30 minutes after everyone leaves.',
+  },
+  {
+    question: 'How does the Collaborative Whiteboard (/board) work?',
+    answer:
+      'Open a 6-digit Whiteboard room (optionally locked with a passcode) to draw freehand strokes, shapes, arrows, editable sticky notes, and text boxes in real time with live collaborator cursors. Boards persist across refreshes while open, recover seamlessly from brief network drops, expire automatically 30 minutes after everyone leaves, and export to PNG or SVG in one click.',
   },
   {
     question: 'How does P2P Screen Sharing & Live Paint Annotation work?',

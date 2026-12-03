@@ -14,6 +14,8 @@ const FileUpload = lazy(() => import('./features/FileUpload'));
 const FilePreview = lazy(() => import('./features/FilePreview'));
 const NoteLobby = lazy(() => import('./features/NoteLobby'));
 const Notepad = lazy(() => import('./features/Notepad'));
+const BoardLobby = lazy(() => import('./features/BoardLobby'));
+const Whiteboard = lazy(() => import('./features/Whiteboard'));
 const ScreenShare = lazy(() => import('./features/ScreenShare'));
 const AdminPanel = lazy(() => import('./features/AdminPanel'));
 
@@ -63,6 +65,8 @@ const App = () => {
               <Route path="/s/:token" element={<FilePreview />} />
               <Route path="/notes" element={<NoteLobby />} />
               <Route path="/notes/:token" element={<Notepad />} />
+              <Route path="/board" element={<BoardLobby />} />
+              <Route path="/board/:token" element={<Whiteboard />} />
               <Route path="/screen" element={<ScreenShare />} />
               <Route path="/screen/:token" element={<ScreenShare />} />
               <Route path="/admin" element={<AdminPanel />} />
