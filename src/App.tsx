@@ -6,6 +6,7 @@ import { Footer } from './components/Footer';
 import { ToastContainer } from './components/Toast';
 import { ConfirmModal } from './components/ConfirmModal';
 import { RouteSeo } from './utils/seo';
+import { healthApi } from './utils/api';
 import { useThemeStore } from './store/useThemeStore';
 import Home from './features/Home';
 
@@ -28,6 +29,26 @@ const App = () => {
   useEffect(() => {
     initTheme();
   }, [initTheme]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (window.location.pathname.startsWith('/admin')) return;
+    if (sessionStorage.getItem('dropnote_visit_logged')) return;
+
+    let vid = localStorage.getItem('dropnote_vid');
+    if (!vid) {
+      vid =
+        typeof crypto !== 'undefined' && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+      localStorage.setItem('dropnote_vid', vid);
+    }
+
+    sessionStorage.setItem('dropnote_visit_logged', '1');
+    healthApi.trackVisit(vid, window.location.pathname).catch(() => {
+      sessionStorage.removeItem('dropnote_visit_logged');
+    });
+  }, []);
 
   return (
     <Router>

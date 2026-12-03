@@ -103,6 +103,11 @@ export const screenApi = {
   getIceServers: () => api.get('/health/ice'),
 };
 
+export const healthApi = {
+  trackVisit: (visitor_id: string, path: string) =>
+    api.post('/health/visit', { visitor_id, path }),
+};
+
 export const adminApi = {
   login: (email: string, password: string) =>
     api.post('/admin/auth', { email, password }),

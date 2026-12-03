@@ -24,6 +24,7 @@ import {
   CheckCircle2,
   Loader2,
   Share2,
+  Users,
 } from 'lucide-react';
 import { adminApi, getAdminToken, setAdminToken } from '../utils/api';
 import { formatBytes } from '../utils/format';
@@ -423,7 +424,20 @@ const AdminPanel = () => {
             </div>
 
             {/* Traffic KPI Row */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-4">
+              <div className="glass-card p-5">
+                <div className="flex items-center justify-between text-ink-muted text-xs font-mono uppercase">
+                  <span>Total Visitors</span>
+                  <Users className="w-4 h-4 text-violet-500" />
+                </div>
+                <div className="text-2xl sm:text-3xl font-display font-bold text-ink-primary mt-2">
+                  {traffic?.total_visits ?? 0}
+                </div>
+                <div className="text-xs text-ink-muted mt-1">
+                  {traffic?.unique_visitors ?? 0} unique • {traffic?.visits_24h ?? 0} today (24h)
+                </div>
+              </div>
+
               <div className="glass-card p-5">
                 <div className="flex items-center justify-between text-ink-muted text-xs font-mono uppercase">
                   <span>Active Shares</span>
