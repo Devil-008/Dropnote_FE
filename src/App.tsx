@@ -5,6 +5,7 @@ import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { ToastContainer } from './components/Toast';
 import { ConfirmModal } from './components/ConfirmModal';
+import { PwaInstallModal } from './components/PwaInstallModal';
 import { RouteSeo } from './utils/seo';
 import { healthApi } from './utils/api';
 import { useThemeStore } from './store/useThemeStore';
@@ -76,6 +77,7 @@ const App = () => {
         <Footer />
         <ToastContainer />
         <ConfirmModal />
+        <PwaInstallModal />
       </div>
     </Router>
   );
