@@ -20,7 +20,7 @@
     />
     <meta
       name="keywords"
-      content="DropNote, dropnote.tech, ephemeral file sharing, large file transfer 5 GB, encrypted file transfer AES-256 E2EE, 6 digit file share code, real-time collaborative notepad, online collaborative whiteboard PNG SVG export, P2P WebRTC screen sharing, client screen recording, host moderated room voice, Devil-008"
+      content="DropNote, dropnote.tech, free file sharing, temporary file sharing, share files without signup, free large file transfer 5 GB, send large files free, encrypted file transfer AES-256 E2EE, 6 digit file share code, QR code file sharing, free online notepad, real-time collaborative notepad, free whiteboard, free online whiteboard, collaborative whiteboard PNG SVG export, sticky notes board, screen mirror, free screen mirror online, free screen share, P2P WebRTC screen sharing, free screen record, free screen recorder online, 60 minute browser screen recording, host moderated room voice, annotated screen share, Devil-008"
     />
     <meta name="author" content="Devil-008 (https://github.com/Devil-008)" />
     <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
@@ -32,6 +32,7 @@
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
     <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192x192.png" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
@@ -110,7 +111,8 @@
             "applicationCategory": "UtilitiesApplication",
             "operatingSystem": "Any",
             "browserRequirements": "Requires JavaScript and WebRTC-capable browser for screen sharing",
-            "description": "DropNote (dropnote.tech) is an instant, zero-account ephemeral collaboration web application developed by Devil-008. It combines 1 GB chunked single and multi-file sharing with optional client-side AES-256-GCM E2EE and 10-minute auto-wipe; WebSocket-powered real-time collaborative notepads; interactive collaborative whiteboards with sticky notes, shapes, and PNG/SVG export; and peer-to-peer WebRTC screen sharing with live annotations.",
+            "description": "DropNote (dropnote.tech) is an instant, free, zero-account ephemeral collaboration web application developed by Devil-008. It combines free file sharing up to 5 GB with optional client-side AES-256-GCM E2EE and 10-minute auto-wipe; free WebSocket-powered live collaborative notepads; a free online whiteboard with sticky notes and PNG/SVG export; and free peer-to-peer WebRTC screen mirror / screen sharing with room voice, live annotations, and 60-minute client screen recording.",
+            "keywords": "free file sharing, screen mirror, free whiteboard, free screen record, free screen recorder, large file transfer 5 GB, live collaborative notepad, ephemeral file transfer, P2P screen share",
             "author": {
               "@id": "https://github.com/Devil-008"
             },
@@ -126,15 +128,15 @@
               "priceCurrency": "USD"
             },
             "featureList": [
-              "Chunked single and multi-file transfers up to 1 GB (5 MB chunks) with optional client-side AES-256-GCM end-to-end encryption",
+              "Free file sharing up to 5 GB (5 MB local chunks up to 1 GB & zero-VPS direct R2 multipart up to 5 GB) with optional client-side AES-256-GCM end-to-end encryption",
               "6-digit share codes, scannable QR codes, and real-time sender delivery confirmation",
               "Live upload and download speed telemetry with ETA",
               "Optional bcrypt passcode protection and SHA-256 / ClamAV scanning",
               "10-minute or post-download automatic ephemeral file deletion",
-              "Real-time WebSocket collaborative rich-text notepads with slash commands, checklists, code blocks, Markdown/PDF export, and 30-minute post-close auto-expiry",
-              "Instant collaborative whiteboard (/board) with sticky notes, shapes, arrows, pencil, text, live cursors, and 1-click PNG/SVG export",
-              "Zero-server-load P2P WebRTC screen sharing with TURN relay support, ephemeral room chat, PNG snapshot capture, and live paint annotations",
-              "Direct copyable room URLs for instant sharing without sign-up"
+              "Free live collaborative rich-text notepads with slash commands, checklists, code blocks, Markdown/PDF export, and 30-minute post-close auto-expiry",
+              "Free online whiteboard (/board) with sticky notes, shapes, arrows, pencil, text, live cursors, and 1-click PNG/SVG export",
+              "Free P2P WebRTC screen mirror & screen sharing with TURN relay support, host-moderated room voice, ephemeral room chat, and live paint annotations",
+              "Free client-side browser screen recorder (45-60 min) with optional mic voice & annotation burn-in"
             ]
           },
           {
@@ -231,14 +233,14 @@
           <p>
             DropNote is an account-free ephemeral workspace built by
             <a href="https://github.com/Devil-008">Devil-008</a>.
-            Share single or multiple files up to 1 GB with optional AES-256 E2EE and 6-digit codes, edit rich-text collaborative notepads, sketch on collaborative whiteboards with PNG/SVG export, or stream peer-to-peer WebRTC screen shares with live annotations.
+            Share files free up to 5 GB with optional AES-256 E2EE and 6-digit codes, edit rich-text collaborative notepads, sketch on a free online whiteboard with PNG/SVG export, or mirror and record your screen P2P for up to 60 minutes with room voice and live annotations.
           </p>
           <h2>Core Features</h2>
           <ul>
-            <li><strong>Ephemeral File Transfer (/share):</strong> Upload single or multiple files up to 1 GB via 5 MB chunks with optional client-side AES-256-GCM encryption, real-time speed telemetry, bcrypt passcode protection, QR code sharing, delivery alerts, and automatic 10-minute wipe.</li>
-            <li><strong>Live Collaborative Notepads (/notes):</strong> Create or join 6-digit rich-text notepad rooms synced over WebSockets with slash commands, checklists, syntax-highlighted code blocks, Markdown/PDF export, and 30-minute post-close auto-expiry.</li>
-            <li><strong>Instant Collaborative Whiteboard (/board):</strong> Draw freehand sketches, shapes, arrows, editable sticky notes, and text together in real time with live cursors, 30-minute post-close auto-expiry, and 1-click PNG or SVG export.</li>
-            <li><strong>P2P WebRTC Screen Sharing (/screen):</strong> Stream screens directly peer-to-peer with a 6-digit code or direct URL—zero server video load—complete with live paint brush, highlighter, arrow, laser pointer, text annotations, and ephemeral chat.</li>
+            <li><strong>Free Ephemeral File Sharing (/share):</strong> Upload files up to 5 GB (1 GB chunked vault &amp; &gt;1 GB direct cloud transfer) with optional client-side AES-256-GCM encryption, real-time speed telemetry, bcrypt passcode protection, QR code sharing, delivery alerts, and automatic 10-minute wipe.</li>
+            <li><strong>Free Live Collaborative Notepads (/notes):</strong> Create or join 6-digit rich-text notepad rooms synced over WebSockets with slash commands, checklists, syntax-highlighted code blocks, Markdown/PDF export, and 30-minute post-close auto-expiry.</li>
+            <li><strong>Free Collaborative Whiteboard (/board):</strong> Draw freehand sketches, shapes, arrows, editable sticky notes, and text together in real time with live cursors, 30-minute post-close auto-expiry, and 1-click PNG or SVG export.</li>
+            <li><strong>Free Screen Mirror, Voice &amp; 60m Screen Recorder (/screen):</strong> Mirror and stream screens directly peer-to-peer with a 6-digit code—zero server video load—complete with host-moderated room voice, live paint brush, highlighter, arrow, laser pointer, text annotations, and free 45–60 minute browser screen recording.</li>
           </ul>
           <p>
             Developed by <a href="https://github.com/Devil-008">Devil-008 on GitHub</a>.

@@ -6,16 +6,21 @@ const SITE_ORIGIN = 'https://dropnote.tech';
 interface RouteMeta {
   title: string;
   description: string;
+  keywords?: string;
   robots: string;
   canonicalPath: string;
 }
 
+const DEFAULT_KEYWORDS =
+  'DropNote, free file sharing, temporary file sharing, share files without signup, free large file transfer 5 GB, free online notepad, free whiteboard, screen mirror, free screen share, free screen record, free screen recorder, P2P WebRTC screen sharing, AES-256 E2EE';
+
 function getRouteMeta(pathname: string): RouteMeta {
   if (pathname === '/') {
     return {
-      title: 'DropNote | Ephemeral File Sharing (Up to 5 GB), Live Notes, Whiteboard & Screen Share',
+      title: 'DropNote | Free File Sharing (5 GB), Screen Mirror, Free Whiteboard & Screen Recorder',
       description:
-        'DropNote (dropnote.tech) is an account-free ephemeral workspace built by Devil-008. Share files up to 5 GB with optional AES-256 E2EE & 6-digit codes, edit live notepads, draw on whiteboards, or stream P2P screen shares with room voice & 60-min browser recording.',
+        'DropNote (dropnote.tech) is an account-free ephemeral workspace built by Devil-008. Free file sharing up to 5 GB with AES-256 E2EE, live collaborative notepads, free online whiteboard with PNG/SVG export, and free P2P screen mirror & 60-min screen recorder.',
+      keywords: DEFAULT_KEYWORDS,
       robots: 'index, follow',
       canonicalPath: '/',
     };
@@ -23,9 +28,11 @@ function getRouteMeta(pathname: string): RouteMeta {
 
   if (pathname === '/share') {
     return {
-      title: 'Encrypted Large File Sharing (Up to 5 GB) | DropNote',
+      title: 'Free File Sharing & Encrypted Large Transfer (Up to 5 GB) | DropNote',
       description:
-        'Upload files up to 5 GB via zero-server-load direct cloud transfer or 5 MB chunked upload with optional client-side AES-256-GCM E2EE, live speed & ETA, QR code, and automatic 10-minute expiration.',
+        'Free file sharing up to 5 GB with no signup. Upload via zero-VPS direct transfer or 5 MB chunks with optional AES-256-GCM E2EE, QR code, live speed & ETA, and automatic 10-minute expiration.',
+      keywords:
+        'free file sharing, send large files free, temporary file sharing, share files without login, 5 GB file transfer, AES-256 E2EE file sharing, 6 digit share code, QR file share',
       robots: 'index, follow',
       canonicalPath: '/share',
     };
@@ -33,9 +40,11 @@ function getRouteMeta(pathname: string): RouteMeta {
 
   if (pathname === '/notes') {
     return {
-      title: 'Live Collaborative Notepad | DropNote Real-Time Workspaces',
+      title: 'Free Live Collaborative Notepad Online | DropNote',
       description:
-        'Create an instant 6-digit collaborative notepad room with slash commands, checklists, code blocks, Markdown/PDF export, optional passcode lock, and 30-minute post-close auto-expiry.',
+        'Create an instant 6-digit collaborative notepad room for free with slash commands, checklists, code blocks, Markdown/PDF export, optional passcode lock, and 30-minute post-close auto-expiry.',
+      keywords:
+        'free online notepad, live collaborative notepad, real-time shared notes, no login notepad, markdown export notepad, ephemeral notes',
       robots: 'index, follow',
       canonicalPath: '/notes',
     };
@@ -43,9 +52,11 @@ function getRouteMeta(pathname: string): RouteMeta {
 
   if (pathname === '/board') {
     return {
-      title: 'Instant Collaborative Whiteboard & Sticky Notes | DropNote',
+      title: 'Free Online Whiteboard & Collaborative Sticky Notes | DropNote',
       description:
-        'Draw shapes, arrows, sticky notes, freehand sketches, and editable text together in real time with live collaborator cursors and 1-click PNG or SVG export.',
+        'Free online whiteboard with zero login: draw shapes, arrows, sticky notes, freehand sketches, and editable text together in real time with live cursors and 1-click PNG or SVG export.',
+      keywords:
+        'free whiteboard, free online whiteboard, collaborative whiteboard no login, online sticky notes board, free drawing board PNG SVG export',
       robots: 'index, follow',
       canonicalPath: '/board',
     };
@@ -62,9 +73,11 @@ function getRouteMeta(pathname: string): RouteMeta {
 
   if (pathname === '/screen') {
     return {
-      title: 'Live P2P Screen Share, Room Voice & 60m Recording | DropNote',
+      title: 'Free Screen Mirror, P2P Screen Share & 60m Screen Recorder | DropNote',
       description:
-        'Share your screen peer-to-peer with a 6-digit code, collaborate with host-moderated room voice & paint annotations, and record up to 60 minutes free directly in your browser.',
+        'Free browser screen mirror and P2P screen share with a 6-digit code, host-moderated room voice, live paint annotations, and free 60-minute screen recording with zero watermark or login.',
+      keywords:
+        'screen mirror, free screen mirror online, free screen share, free screen record, free screen recorder online, browser screen recorder no watermark, 60 min free screen recording, P2P WebRTC screen sharing, annotated screen share',
       robots: 'index, follow',
       canonicalPath: '/screen',
     };
@@ -144,6 +157,7 @@ export const RouteSeo = () => {
 
     document.title = meta.title;
     upsertMeta('name', 'description', meta.description);
+    upsertMeta('name', 'keywords', meta.keywords || DEFAULT_KEYWORDS);
     upsertMeta('name', 'robots', meta.robots);
     upsertCanonical(canonicalUrl);
 
