@@ -70,14 +70,23 @@ export interface RoomParticipant {
   host_muted: boolean;
 }
 
-const RemoteAudioPlayer: React.FC<{ stream: MediaStream }> = ({ stream }) => {
+const RemoteAudioPlayer: React.FC<{
+  stream: MediaStream;
+  unlockTick: number;
+  onAutoplayBlocked: () => void;
+}> = ({ stream, unlockTick, onAutoplayBlocked }) => {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   useEffect(() => {
-    if (audioRef.current) {
-      audioRef.current.srcObject = stream;
-    }
-  }, [stream]);
-  return <audio ref={audioRef} autoPlay playsInline className="hidden" />;
+    const el = audioRef.current;
+    if (!el) return;
+    el.srcObject = stream;
+    el.muted = false;
+    el.volume = 1;
+    el.play().catch(() => {
+      onAutoplayBlocked();
+    });
+  }, [stream, unlockTick, onAutoplayBlocked]);
+  return <audio ref={audioRef} autoPlay playsInline className="sr-only" />;
 };
 
 const DEFAULT_ICE_SERVERS: RTCConfiguration = {
@@ -129,6 +138,8 @@ const ScreenShare = () => {
   const [micMuted, setMicMuted] = useState<boolean>(true);
   const [hostMuted, setHostMuted] = useState<boolean>(false);
   const [remoteAudioStreams, setRemoteAudioStreams] = useState<Record<string, MediaStream>>({});
+  const [voiceAutoplayBlocked, setVoiceAutoplayBlocked] = useState<boolean>(false);
+  const [voiceUnlockTick, setVoiceUnlockTick] = useState<number>(0);
 
   // Client-side screen recording (45-60 min)
   const [recordingState, setRecordingState] = useState<'idle' | 'recording' | 'paused'>('idle');
@@ -218,24 +229,25 @@ const ScreenShare = () => {
   }, []);
 
   const ensureVoicePeer = useCallback(
-    (peerSid: string): RTCPeerConnection => {
+    (peerSid: string, initSendRecvTransceiver = true): RTCPeerConnection => {
       const existing = voicePeersRef.current.get(peerSid);
       if (existing) return existing;
 
       const pc = new RTCPeerConnection(iceConfigRef.current);
       voicePeersRef.current.set(peerSid, pc);
 
-      if (micStreamRef.current) {
-        const audioTrack = micStreamRef.current.getAudioTracks()[0];
+      if (initSendRecvTransceiver) {
+        const transceiver = pc.addTransceiver('audio', { direction: 'sendrecv' });
+        voiceSendersRef.current.set(peerSid, transceiver.sender);
+        const audioTrack = micStreamRef.current?.getAudioTracks()[0] || null;
         if (audioTrack) {
-          const sender = pc.addTrack(audioTrack, micStreamRef.current);
-          voiceSendersRef.current.set(peerSid, sender);
+          transceiver.sender.replaceTrack(audioTrack).catch(() => {});
         }
       }
 
       pc.ontrack = (event) => {
-        const stream = event.streams[0];
-        if (!stream) return;
+        if (event.track.kind !== 'audio') return;
+        const stream = event.streams?.[0] || new MediaStream([event.track]);
         const next = { ...remoteAudioStreamsRef.current, [peerSid]: stream };
         remoteAudioStreamsRef.current = next;
         setRemoteAudioStreams(next);
@@ -277,38 +289,31 @@ const ScreenShare = () => {
           continue;
         }
 
+        const isInitiator = mySid < peer.sid;
         const alreadyExists = voicePeersRef.current.has(peer.sid);
-        const pc = ensureVoicePeer(peer.sid);
-        let addedTrackNow = false;
-        if (micStreamRef.current && !voiceSendersRef.current.has(peer.sid)) {
-          const audioTrack = micStreamRef.current.getAudioTracks()[0];
-          if (audioTrack) {
-            const sender = pc.addTrack(audioTrack, micStreamRef.current);
-            voiceSendersRef.current.set(peer.sid, sender);
-            addedTrackNow = true;
+        const pc = ensureVoicePeer(peer.sid, isInitiator);
+        const audioTrack = micStreamRef.current?.getAudioTracks()[0] || null;
+        const existingSender = voiceSendersRef.current.get(peer.sid);
+
+        if (audioTrack && existingSender && existingSender.track !== audioTrack) {
+          try {
+            await existingSender.replaceTrack(audioTrack);
+          } catch {
+            // Ignore replaceTrack failure if peer closed
           }
         }
 
-        const isInitiator = mySid < peer.sid;
-        if ((!alreadyExists || addedTrackNow) && socketRef.current && roomTokenRef.current) {
-          if (isInitiator) {
-            try {
-              const offer = await pc.createOffer();
-              await pc.setLocalDescription(offer);
-              socketRef.current.emit('screen_voice_signal', {
-                token: roomTokenRef.current,
-                target_sid: peer.sid,
-                signal: { type: 'offer', sdp: pc.localDescription },
-              });
-            } catch {
-              // Ignore transient negotiation race
-            }
-          } else if (addedTrackNow && alreadyExists) {
+        if (!alreadyExists && isInitiator && socketRef.current && roomTokenRef.current) {
+          try {
+            const offer = await pc.createOffer();
+            await pc.setLocalDescription(offer);
             socketRef.current.emit('screen_voice_signal', {
               token: roomTokenRef.current,
               target_sid: peer.sid,
-              signal: { type: 'request_offer' },
+              signal: { type: 'offer', sdp: pc.localDescription },
             });
+          } catch {
+            // Ignore transient negotiation race
           }
         }
       }
@@ -351,6 +356,7 @@ const ScreenShare = () => {
     setMicEnabled(false);
     setMicMuted(true);
     setHostMuted(false);
+    setVoiceAutoplayBlocked(false);
     setParticipants([]);
     setSelfSid('');
     selfSidRef.current = '';
@@ -467,7 +473,7 @@ const ScreenShare = () => {
 
       socket.on('screen_voice_signal', async ({ from_sid, signal }: any) => {
         if (!from_sid || !signal) return;
-        const pc = ensureVoicePeer(from_sid);
+        const pc = ensureVoicePeer(from_sid, signal.type !== 'offer');
         try {
           if (signal.type === 'request_offer') {
             const mySid = selfSidRef.current || socket.id || '';
@@ -482,6 +488,21 @@ const ScreenShare = () => {
             }
           } else if (signal.type === 'offer' && signal.sdp) {
             await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+            const audioTransceiver =
+              pc.getTransceivers().find((t) => t.receiver.track?.kind === 'audio') ||
+              pc.getTransceivers()[0];
+            if (audioTransceiver) {
+              try {
+                audioTransceiver.direction = 'sendrecv';
+              } catch {
+                // Ignore if browser rejects direction update
+              }
+              voiceSendersRef.current.set(from_sid, audioTransceiver.sender);
+              const localTrack = micStreamRef.current?.getAudioTracks()[0] || null;
+              if (localTrack) {
+                await audioTransceiver.sender.replaceTrack(localTrack).catch(() => {});
+              }
+            }
             const queued = voicePendingIceRef.current.get(from_sid) || [];
             for (const c of queued) {
               await pc.addIceCandidate(new RTCIceCandidate(c));
@@ -707,7 +728,6 @@ const ScreenShare = () => {
 
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
-        applyAdaptiveVideoBitrate(presenterPeersRef.current.size);
         socket.emit('screen_signal', {
           token: generatedToken,
           target_sid: viewer_sid,
@@ -736,6 +756,7 @@ const ScreenShare = () => {
             await pc.addIceCandidate(new RTCIceCandidate(c));
           }
           pendingIceRef.current.delete(from_sid);
+          applyAdaptiveVideoBitrate(presenterPeersRef.current.size);
         } else if (signal.type === 'candidate' && signal.candidate) {
           if (pc.remoteDescription) {
             await pc.addIceCandidate(new RTCIceCandidate(signal.candidate));
@@ -768,6 +789,8 @@ const ScreenShare = () => {
 
   const handleToggleMic = useCallback(async () => {
     if (!socketRef.current || !roomTokenRef.current) return;
+    setVoiceAutoplayBlocked(false);
+    setVoiceUnlockTick((t) => t + 1);
 
     if (hostMutedRef.current && modeRef.current === 'viewing') {
       showToast('Host muted your microphone. Wait for host to allow unmute.', 'error');
@@ -961,6 +984,7 @@ const ScreenShare = () => {
   // Viewer Join Flow (runs automatically if /screen/:token is opened)
   useEffect(() => {
     if (!paramToken) return;
+    let cancelled = false;
 
     cleanupMediaAndConnections();
     setMode('viewing');
@@ -970,88 +994,119 @@ const ScreenShare = () => {
     setMuted(true);
     setChatMessages([]);
     setUnreadChat(0);
-    loadIceServers();
 
-    const socketUrl = API_BASE_URL.replace(/\/api\/?$/, '');
-    const socket = io(socketUrl);
-    socketRef.current = socket;
-    attachCommonSocketListeners(socket);
+    (async () => {
+      await loadIceServers();
+      if (cancelled) return;
 
-    socket.on('connect', () => {
-      socket.emit('screen_join', { token: paramToken, role: 'viewer' });
-    });
+      const socketUrl = API_BASE_URL.replace(/\/api\/?$/, '');
+      const socket = io(socketUrl);
+      socketRef.current = socket;
+      attachCommonSocketListeners(socket);
 
-    socket.on('screen_error', ({ error }: { error: string }) => {
-      setConnecting(false);
-      setStreamError(error || 'Screen share room not found.');
-    });
+      socket.on('connect', () => {
+        socket.emit('screen_join', { token: paramToken, role: 'viewer' });
+      });
 
-    socket.on('screen_ended', () => {
-      setConnecting(false);
-      setStreamError('The presenter stopped sharing their screen.');
-      if (viewerPeerRef.current) {
-        viewerPeerRef.current.close();
-        viewerPeerRef.current = null;
-      }
-    });
+      socket.on('screen_error', ({ error }: { error: string }) => {
+        setConnecting(false);
+        setStreamError(error || 'Screen share room not found.');
+      });
 
-    socket.on('screen_signal', async ({ from_sid, signal }: any) => {
-      if (signal.type === 'offer' && signal.sdp) {
+      socket.on('screen_ended', () => {
+        setConnecting(false);
+        setStreamError('The presenter stopped sharing their screen.');
         if (viewerPeerRef.current) {
           viewerPeerRef.current.close();
+          viewerPeerRef.current = null;
         }
-        const pc = new RTCPeerConnection(iceConfigRef.current);
-        viewerPeerRef.current = pc;
+      });
 
-        pc.ontrack = (event) => {
-          const remoteStream = event.streams[0];
-          if (videoRef.current && remoteStream) {
-            videoRef.current.srcObject = remoteStream;
-            setHasAudio(remoteStream.getAudioTracks().length > 0);
-            setConnecting(false);
+      socket.on('screen_signal', async ({ from_sid, signal }: any) => {
+        if (signal.type === 'offer' && signal.sdp) {
+          if (viewerPeerRef.current) {
+            viewerPeerRef.current.close();
           }
-        };
+          const pc = new RTCPeerConnection(iceConfigRef.current);
+          viewerPeerRef.current = pc;
 
-        pc.onicecandidate = (event) => {
-          if (event.candidate) {
-            socket.emit('screen_signal', {
-              token: paramToken,
-              target_sid: from_sid,
-              signal: { type: 'candidate', candidate: event.candidate.toJSON() },
-            });
+          const outboundStream = new MediaStream();
+          pc.ontrack = (event) => {
+            const incomingStream = event.streams?.[0];
+            const track = event.track;
+            const streamToAttach =
+              incomingStream ||
+              (() => {
+                outboundStream.addTrack(track);
+                return outboundStream;
+              })();
+
+            if (videoRef.current) {
+              if (videoRef.current.srcObject !== streamToAttach) {
+                videoRef.current.srcObject = streamToAttach;
+              }
+              videoRef.current.play().catch(() => {});
+            }
+            setHasAudio(streamToAttach.getAudioTracks().length > 0);
+          };
+
+          pc.oniceconnectionstatechange = () => {
+            const state = pc.iceConnectionState;
+            if (state === 'connected' || state === 'completed') {
+              setConnecting(false);
+              if (videoRef.current) {
+                videoRef.current.play().catch(() => {});
+              }
+            } else if (state === 'failed') {
+              setConnecting(false);
+              setStreamError(
+                'Peer-to-peer stream failed across networks. Ask the host to reshare or ensure TURN relay is configured for remote networks.'
+              );
+            }
+          };
+
+          pc.onicecandidate = (event) => {
+            if (event.candidate) {
+              socket.emit('screen_signal', {
+                token: paramToken,
+                target_sid: from_sid,
+                signal: { type: 'candidate', candidate: event.candidate.toJSON() },
+              });
+            }
+          };
+
+          await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+          const queued = pendingIceRef.current.get(from_sid) || [];
+          for (const c of queued) {
+            await pc.addIceCandidate(new RTCIceCandidate(c));
           }
-        };
+          pendingIceRef.current.delete(from_sid);
 
-        await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
-        const queued = pendingIceRef.current.get(from_sid) || [];
-        for (const c of queued) {
-          await pc.addIceCandidate(new RTCIceCandidate(c));
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          socket.emit('screen_signal', {
+            token: paramToken,
+            target_sid: from_sid,
+            signal: { type: 'answer', sdp: pc.localDescription },
+          });
+        } else if (signal.type === 'candidate' && signal.candidate) {
+          const pc = viewerPeerRef.current;
+          if (pc && pc.remoteDescription) {
+            await pc.addIceCandidate(new RTCIceCandidate(signal.candidate));
+          } else {
+            const list = pendingIceRef.current.get(from_sid) || [];
+            list.push(signal.candidate);
+            pendingIceRef.current.set(from_sid, list);
+          }
         }
-        pendingIceRef.current.delete(from_sid);
-
-        const answer = await pc.createAnswer();
-        await pc.setLocalDescription(answer);
-        socket.emit('screen_signal', {
-          token: paramToken,
-          target_sid: from_sid,
-          signal: { type: 'answer', sdp: pc.localDescription },
-        });
-      } else if (signal.type === 'candidate' && signal.candidate) {
-        const pc = viewerPeerRef.current;
-        if (pc && pc.remoteDescription) {
-          await pc.addIceCandidate(new RTCIceCandidate(signal.candidate));
-        } else {
-          const list = pendingIceRef.current.get(from_sid) || [];
-          list.push(signal.candidate);
-          pendingIceRef.current.set(from_sid, list);
-        }
-      }
-    });
+      });
+    })();
 
     return () => {
+      cancelled = true;
       cleanupMediaAndConnections();
     };
-  }, [paramToken, attachCommonSocketListeners, cleanupMediaAndConnections]);
+  }, [paramToken, attachCommonSocketListeners, cleanupMediaAndConnections, loadIceServers]);
 
   const handleJoinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1367,7 +1422,12 @@ const ScreenShare = () => {
   return (
     <div className="pt-24 sm:pt-28 px-3 sm:px-6 pb-10 max-w-7xl mx-auto space-y-4">
       {Object.entries(remoteAudioStreams).map(([sid, stream]) => (
-        <RemoteAudioPlayer key={sid} stream={stream} />
+        <RemoteAudioPlayer
+          key={sid}
+          stream={stream}
+          unlockTick={voiceUnlockTick}
+          onAutoplayBlocked={() => setVoiceAutoplayBlocked(true)}
+        />
       ))}
 
       {/* Top Control Header */}
@@ -1555,6 +1615,21 @@ const ScreenShare = () => {
               </button>
             )}
 
+            {voiceAutoplayBlocked && Object.keys(remoteAudioStreams).length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setVoiceAutoplayBlocked(false);
+                  setVoiceUnlockTick((t) => t + 1);
+                }}
+                className="px-3 py-2 rounded-xl text-xs font-bold bg-amber-500/15 border border-amber-500/35 text-amber-600 dark:text-amber-400 inline-flex items-center gap-1.5 cursor-pointer animate-pulse"
+                title="Browser blocked audio autoplay — click to hear room voice"
+              >
+                <Volume2 className="w-4 h-4" />
+                <span>Enable Voice</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={handleCaptureScreenshot}
@@ -1736,11 +1811,13 @@ const ScreenShare = () => {
                   autoPlay
                   playsInline
                   muted={mode === 'presenting' || muted}
+                  onPlaying={() => setConnecting(false)}
                   onLoadedMetadata={() => {
                     const v = videoRef.current;
                     if (v && v.videoWidth && v.videoHeight) {
                       setVideoAspect(v.videoWidth / v.videoHeight);
                       setVideoResolution(`${v.videoWidth}×${v.videoHeight}`);
+                      setConnecting(false);
                     }
                   }}
                   onResize={() => {
