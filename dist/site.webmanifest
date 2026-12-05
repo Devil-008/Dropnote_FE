@@ -1,11 +1,33 @@
 {
   "name": "DropNote",
   "short_name": "DropNote",
-  "description": "Account-free ephemeral file sharing up to 1 GB, live collaborative notepads, and P2P WebRTC screen sharing with live annotations. Built by Devil-008.",
+  "description": "Account-free ephemeral file sharing up to 1 GB with optional AES-256 E2EE, live collaborative notepads, interactive whiteboards with PNG/SVG export, and P2P WebRTC screen sharing. Built by Devil-008.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f4f5fb",
   "theme_color": "#6366f1",
+  "shortcuts": [
+    {
+      "name": "Share Files",
+      "short_name": "Share",
+      "url": "/share"
+    },
+    {
+      "name": "Live Notepad",
+      "short_name": "Notes",
+      "url": "/notes"
+    },
+    {
+      "name": "Collaborative Whiteboard",
+      "short_name": "Board",
+      "url": "/board"
+    },
+    {
+      "name": "Screen Share",
+      "short_name": "Screen",
+      "url": "/screen"
+    }
+  ],
   "icons": [
     {
       "src": "/favicon.svg",

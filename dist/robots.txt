@@ -2,9 +2,11 @@ User-agent: *
 Allow: /
 Allow: /share
 Allow: /notes
+Allow: /board
 Allow: /screen
 Disallow: /s/
 Disallow: /notes/
+Disallow: /board/
 Disallow: /screen/
 
 Sitemap: https://dropnote.tech/sitemap.xml

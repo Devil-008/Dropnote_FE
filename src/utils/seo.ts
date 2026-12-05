@@ -13,9 +13,9 @@ interface RouteMeta {
 function getRouteMeta(pathname: string): RouteMeta {
   if (pathname === '/') {
     return {
-      title: 'DropNote | Instant Ephemeral File Sharing, Live Notes & Screen Share',
+      title: 'DropNote | Ephemeral File Sharing, Live Notes, Whiteboard & Screen Share',
       description:
-        'DropNote (dropnote.tech) is an account-free ephemeral workspace built by Devil-008. Share single or multiple files up to 1 GB with 6-digit codes, QR sharing & live delivery alerts, edit real-time collaborative notepads, or stream P2P WebRTC screen shares with live annotations.',
+        'DropNote (dropnote.tech) is an account-free ephemeral workspace built by Devil-008. Share files up to 1 GB with optional AES-256 E2EE & 6-digit codes, edit live collaborative notepads, draw on whiteboards with PNG/SVG export, or stream P2P WebRTC screen shares.',
       robots: 'index, follow',
       canonicalPath: '/',
     };
@@ -23,9 +23,9 @@ function getRouteMeta(pathname: string): RouteMeta {
 
   if (pathname === '/share') {
     return {
-      title: 'Send & Receive Files | DropNote Ephemeral File Sharing',
+      title: 'Encrypted File Sharing (Up to 1 GB) | DropNote',
       description:
-        'Upload single or multiple files up to 1 GB with live transfer speed & ETA, optional passcode protection, QR code, real-time delivery alerts, and automatic 10-minute expiration.',
+        'Upload single or multiple files up to 1 GB with optional client-side AES-256-GCM end-to-end encryption, live transfer speed & ETA, QR code, delivery alerts, and automatic 10-minute expiration.',
       robots: 'index, follow',
       canonicalPath: '/share',
     };
@@ -35,7 +35,7 @@ function getRouteMeta(pathname: string): RouteMeta {
     return {
       title: 'Live Collaborative Notepad | DropNote Real-Time Workspaces',
       description:
-        'Create an instant 6-digit collaborative notepad room and edit together in real time over WebSockets with zero sign-up and 30-minute post-close auto-expiry.',
+        'Create an instant 6-digit collaborative notepad room with slash commands, checklists, code blocks, Markdown/PDF export, optional passcode lock, and 30-minute post-close auto-expiry.',
       robots: 'index, follow',
       canonicalPath: '/notes',
     };
@@ -43,9 +43,9 @@ function getRouteMeta(pathname: string): RouteMeta {
 
   if (pathname === '/board') {
     return {
-      title: 'Instant Collaborative Whiteboard | DropNote Canvas',
+      title: 'Instant Collaborative Whiteboard & Sticky Notes | DropNote',
       description:
-        'Draw shapes, arrows, sticky notes, freehand sketches, and text together in real time and export crisp PNG or SVG in one click.',
+        'Draw shapes, arrows, sticky notes, freehand sketches, and editable text together in real time with live collaborator cursors and 1-click PNG or SVG export.',
       robots: 'index, follow',
       canonicalPath: '/board',
     };
