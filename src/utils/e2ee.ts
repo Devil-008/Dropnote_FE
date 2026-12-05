@@ -1,7 +1,9 @@
 import { unzipSync, zipSync } from 'fflate';
 
 const MAGIC = new Uint8Array([0x44, 0x4e, 0x45, 0x4e, 0x43, 0x31]); // "DNENC1"
-const HEADER_LEN = 22; // 6B magic + 12B baseIv + 4B plainChunkSize
+const MAGIC_R2 = new Uint8Array([0x44, 0x4e, 0x45, 0x4e, 0x43, 0x32]); // "DNENC2" (uniform R2 multipart parts)
+export const E2EE_HEADER_LEN = 22; // 6B magic + 12B baseIv + 4B plainChunkSize
+const HEADER_LEN = E2EE_HEADER_LEN;
 const GCM_TAG_LEN = 16;
 
 function bytesToBase64Url(bytes: Uint8Array): string {
@@ -88,7 +90,8 @@ export async function encryptFileChunk(
   chunkIndex: number,
   key: CryptoKey,
   baseIv: Uint8Array,
-  plainChunkSize: number
+  plainChunkSize: number,
+  uniformPartLength = false
 ): Promise<Uint8Array<ArrayBuffer>> {
   const plainCopy = new Uint8Array(plainBytes.length);
   plainCopy.set(plainBytes);
@@ -104,7 +107,7 @@ export async function encryptFileChunk(
 
   if (chunkIndex === 0) {
     const out = new Uint8Array(HEADER_LEN + cipherBytes.length);
-    out.set(MAGIC, 0);
+    out.set(uniformPartLength ? MAGIC_R2 : MAGIC, 0);
     out.set(baseIv, 6);
     new DataView(out.buffer).setUint32(18, plainChunkSize >>> 0, false);
     out.set(cipherBytes, HEADER_LEN);
@@ -112,6 +115,13 @@ export async function encryptFileChunk(
   }
 
   return cipherBytes;
+}
+
+function matchesMagic(bytes: Uint8Array, magic: Uint8Array): boolean {
+  for (let i = 0; i < magic.length; i++) {
+    if (bytes[i] !== magic[i]) return false;
+  }
+  return true;
 }
 
 export async function decryptFileBuffer(
@@ -122,10 +132,9 @@ export async function decryptFileBuffer(
   if (bytes.length < HEADER_LEN + GCM_TAG_LEN) {
     throw new Error('Encrypted payload is truncated or invalid.');
   }
-  for (let i = 0; i < MAGIC.length; i++) {
-    if (bytes[i] !== MAGIC[i]) {
-      throw new Error('Missing E2EE envelope header.');
-    }
+  const isUniformR2 = matchesMagic(bytes, MAGIC_R2);
+  if (!isUniformR2 && !matchesMagic(bytes, MAGIC)) {
+    throw new Error('Missing E2EE envelope header.');
   }
 
   const baseIv = bytes.slice(6, 18);
@@ -144,7 +153,9 @@ export async function decryptFileBuffer(
   let totalPlainLen = 0;
 
   while (offset < bytes.length) {
-    const end = Math.min(offset + maxEncChunkSize, bytes.length);
+    const frameBudget =
+      isUniformR2 && chunkIndex === 0 ? maxEncChunkSize - HEADER_LEN : maxEncChunkSize;
+    const end = Math.min(offset + frameBudget, bytes.length);
     const encChunk = bytes.slice(offset, end);
     const iv = deriveChunkIv(baseIv, chunkIndex);
     const aad = buildAad(chunkIndex);
@@ -169,6 +180,99 @@ export async function decryptFileBuffer(
     cursor += part.length;
   }
   return merged;
+}
+
+export async function streamDecryptResponse(
+  response: Response,
+  key: CryptoKey,
+  onPlainChunk: (plainBytes: Uint8Array, totalEncryptedLoaded: number) => Promise<void> | void
+): Promise<void> {
+  if (!response.body) {
+    const buf = await response.arrayBuffer();
+    const plain = await decryptFileBuffer(buf, key);
+    await onPlainChunk(plain, buf.byteLength);
+    return;
+  }
+
+  const reader = response.body.getReader();
+  let pending: Uint8Array<ArrayBuffer> = new Uint8Array(0);
+  let totalLoaded = 0;
+  let headerParsed = false;
+  let isUniformR2 = false;
+  let baseIv: Uint8Array<ArrayBuffer> = new Uint8Array(12);
+  let maxEncChunkSize = 0;
+  let chunkIndex = 0;
+
+  const appendBytes = (
+    a: Uint8Array<ArrayBuffer>,
+    b: Uint8Array
+  ): Uint8Array<ArrayBuffer> => {
+    const out = new Uint8Array(a.length + b.length);
+    if (a.length > 0) out.set(a, 0);
+    out.set(b, a.length);
+    return out;
+  };
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (value && value.length > 0) {
+      totalLoaded += value.length;
+      pending = appendBytes(pending, value);
+    }
+
+    if (!headerParsed && pending.length >= HEADER_LEN) {
+      isUniformR2 = matchesMagic(pending, MAGIC_R2);
+      if (!isUniformR2 && !matchesMagic(pending, MAGIC)) {
+        throw new Error('Missing E2EE envelope header.');
+      }
+      baseIv = pending.slice(6, 18);
+      const plainChunkSize = new DataView(
+        pending.buffer,
+        pending.byteOffset,
+        pending.byteLength
+      ).getUint32(18, false);
+      if (plainChunkSize === 0) {
+        throw new Error('Invalid chunk size in encrypted header.');
+      }
+      maxEncChunkSize = plainChunkSize + GCM_TAG_LEN;
+      pending = pending.slice(HEADER_LEN);
+      headerParsed = true;
+    }
+
+    if (headerParsed) {
+      while (true) {
+        const expectedLen =
+          isUniformR2 && chunkIndex === 0 ? maxEncChunkSize - HEADER_LEN : maxEncChunkSize;
+        if (pending.length < expectedLen && !done) {
+          break;
+        }
+        if (pending.length === 0) {
+          break;
+        }
+        const takeLen = Math.min(expectedLen, pending.length);
+        const encChunk = pending.slice(0, takeLen);
+        pending = pending.slice(takeLen);
+
+        const iv = deriveChunkIv(baseIv, chunkIndex);
+        const aad = buildAad(chunkIndex);
+        const decBuf = await window.crypto.subtle.decrypt(
+          { name: 'AES-GCM', iv, additionalData: aad, tagLength: 128 },
+          key,
+          encChunk
+        );
+        await onPlainChunk(new Uint8Array(decBuf), totalLoaded);
+        chunkIndex += 1;
+        if (pending.length === 0) break;
+      }
+    }
+
+    if (done) {
+      if (!headerParsed) {
+        throw new Error('Encrypted payload is truncated or invalid.');
+      }
+      break;
+    }
+  }
 }
 
 export async function decryptBundleZipBuffer(

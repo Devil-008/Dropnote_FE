@@ -39,6 +39,7 @@ import { SixDigitCodeInput } from '../components/SixDigitCodeInput';
 import { playSuccessChime, unlockAudio } from '../utils/sound';
 import {
   createBaseIv,
+  E2EE_HEADER_LEN,
   encryptFileChunk,
   generateE2EEKey,
   isWebCryptoAvailable,
@@ -358,7 +359,8 @@ const FileUpload = () => {
         const { object_key, upload_id, chunk_bytes } = r2Init.data;
         activeR2Session = { object_key, upload_id };
         const partSize = chunk_bytes || 16 * 1024 * 1024;
-        const totalParts = Math.max(1, Math.ceil(singleFile.size / partSize));
+        const headerOffset = cryptoBundle ? E2EE_HEADER_LEN : 0;
+        const totalParts = Math.max(1, Math.ceil((singleFile.size + headerOffset) / partSize));
         const baseIv = cryptoBundle ? createBaseIv() : null;
 
         const completedParts: { part_number: number; etag: string }[] = [];
@@ -380,10 +382,14 @@ const FileUpload = () => {
 
           for (const signed of signedList) {
             const idx = signed.part_number - 1;
-            const start = idx * partSize;
-            const end = Math.min(start + partSize, singleFile.size);
+            const start =
+              cryptoBundle && idx > 0 ? idx * partSize - E2EE_HEADER_LEN : idx * partSize;
+            const end = Math.min(
+              cryptoBundle && idx === 0 ? partSize - E2EE_HEADER_LEN : start + partSize,
+              singleFile.size
+            );
             const slice = singleFile.slice(start, end);
-            const sliceBytes = end - start;
+            const sliceBytes = Math.max(0, end - start);
 
             let payloadBlob: Blob = slice;
             if (cryptoBundle && baseIv) {
@@ -393,7 +399,8 @@ const FileUpload = () => {
                 idx,
                 cryptoBundle.key,
                 baseIv,
-                partSize
+                partSize,
+                true
               );
               payloadBlob = new Blob([encBytes], { type: 'application/octet-stream' });
             }

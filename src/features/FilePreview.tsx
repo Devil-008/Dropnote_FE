@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import axios from 'axios';
 import { motion } from 'framer-motion';
 import {
   Download,
@@ -31,6 +30,7 @@ import {
   decryptFileBuffer,
   extractKeyFromHash,
   importE2EEKey,
+  streamDecryptResponse,
 } from '../utils/e2ee';
 
 interface BundleFileItem {
@@ -126,52 +126,90 @@ const FilePreview = () => {
           }
 
           if (info.is_e2ee && importedKey) {
-            const encryptedFetch = await axios.get(download_url, {
-              responseType: 'arraybuffer',
-              onDownloadProgress: (progressEvent) => {
-                const loaded = progressEvent.loaded;
-                const expectedTotal = progressEvent.total || size || info.size || 0;
+            let diskWritable: FileSystemWritableFileStream | null = null;
+            if (typeof window !== 'undefined' && typeof (window as any).showSaveFilePicker === 'function') {
+              try {
+                const handle = await (window as any).showSaveFilePicker({
+                  suggestedName: file_name || info.name || 'download',
+                });
+                diskWritable = await handle.createWritable();
+              } catch (pickerErr: any) {
+                if (pickerErr?.name === 'AbortError') {
+                  setDownloading(false);
+                  setActiveIndex(null);
+                  return;
+                }
+                diskWritable = null;
+              }
+            }
+
+            const resp = await fetch(download_url);
+            if (!resp.ok) {
+              if (diskWritable) await diskWritable.abort().catch(() => {});
+              throw new Error(`Cloud download failed (${resp.status}).`);
+            }
+
+            const expectedTotal = Number(resp.headers.get('Content-Length') || 0) || size || info.size || 0;
+            const memoryChunks: BlobPart[] = [];
+            setDecrypting(true);
+
+            try {
+              await streamDecryptResponse(resp, importedKey, async (plainChunk, totalLoaded) => {
+                if (diskWritable) {
+                  const writeBuf = new Uint8Array(plainChunk.length);
+                  writeBuf.set(plainChunk);
+                  await diskWritable.write(writeBuf);
+                } else {
+                  const copy = new Uint8Array(plainChunk.length);
+                  copy.set(plainChunk);
+                  memoryChunks.push(copy);
+                }
+
                 const pct =
-                  expectedTotal > 0 ? Math.min(99, Math.round((loaded / expectedTotal) * 100)) : 0;
-                setDlBytes(loaded);
+                  expectedTotal > 0 ? Math.min(99, Math.round((totalLoaded / expectedTotal) * 100)) : 0;
+                setDlBytes(totalLoaded);
                 setDlProgress(pct);
                 const tNow = performance.now();
                 const st = dlSpeedRef.current;
                 const dtMs = tNow - st.lastTime;
                 if (dtMs >= 150) {
-                  const dBytes = Math.max(0, loaded - st.lastBytes);
+                  const dBytes = Math.max(0, totalLoaded - st.lastBytes);
                   const instant = (dBytes / dtMs) * 1000;
                   const smoothed = st.emaSpeed > 0 ? st.emaSpeed * 0.65 + instant * 0.35 : instant;
                   st.lastTime = tNow;
-                  st.lastBytes = loaded;
+                  st.lastBytes = totalLoaded;
                   st.emaSpeed = smoothed;
                   const elapsedSec = Math.max(0.1, (tNow - st.startTime) / 1000);
-                  const eff = smoothed > 0 ? smoothed : loaded / elapsedSec;
+                  const eff = smoothed > 0 ? smoothed : totalLoaded / elapsedSec;
                   setDlSpeed(eff);
                   if (expectedTotal > 0 && eff > 0) {
-                    setDlEta(Math.max(0, expectedTotal - loaded) / eff);
+                    setDlEta(Math.max(0, expectedTotal - totalLoaded) / eff);
                   }
                 }
-              },
-            });
+              });
+
+              if (diskWritable) {
+                await diskWritable.close();
+              } else {
+                const outBlob = new Blob(memoryChunks);
+                const blobUrl = window.URL.createObjectURL(outBlob);
+                const link = document.createElement('a');
+                link.href = blobUrl;
+                link.setAttribute('download', file_name || info.name);
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                window.URL.revokeObjectURL(blobUrl);
+              }
+            } catch (streamErr) {
+              if (diskWritable) await diskWritable.abort().catch(() => {});
+              throw streamErr;
+            } finally {
+              setDecrypting(false);
+            }
 
             setDlProgress(100);
             setDlEta(0);
-            setDecrypting(true);
-            const plainBytes = await decryptFileBuffer(encryptedFetch.data, importedKey);
-            const safeCopy = new Uint8Array(plainBytes.length);
-            safeCopy.set(plainBytes);
-            const outBlob = new Blob([safeCopy]);
-            setDecrypting(false);
-
-            const blobUrl = window.URL.createObjectURL(outBlob);
-            const link = document.createElement('a');
-            link.href = blobUrl;
-            link.setAttribute('download', file_name || info.name);
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-            window.URL.revokeObjectURL(blobUrl);
           } else {
             // Direct streaming download from Cloudflare R2 via browser download manager (0 MB JS RAM)
             setDlProgress(100);
