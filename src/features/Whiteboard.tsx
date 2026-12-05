@@ -193,6 +193,7 @@ const Whiteboard = () => {
 
   const [presenceUsers, setPresenceUsers] = useState<BoardPresenceUser[]>([]);
   const [remoteCursors, setRemoteCursors] = useState<Record<string, RemoteCursor>>({});
+  const [remoteViewports, setRemoteViewports] = useState<Record<string, RemoteViewport>>({});
   const [followingUserId, setFollowingUserId] = useState<string | null>(null);
   const [followMenuOpen, setFollowMenuOpen] = useState<boolean>(false);
 
@@ -231,12 +232,32 @@ const Whiteboard = () => {
   >({ kind: 'none' });
   const lastCursorEmitRef = useRef<number>(0);
   const lastViewportEmitRef = useRef<number>(0);
+  const panRef = useRef<BoardPoint>(pan);
+  panRef.current = pan;
+  const zoomRef = useRef<number>(zoom);
+  zoomRef.current = zoom;
   const remoteViewportsRef = useRef<Record<string, RemoteViewport>>({});
   const remoteCursorsRef = useRef<Record<string, RemoteCursor>>({});
   remoteCursorsRef.current = remoteCursors;
   const followingUserIdRef = useRef<string | null>(null);
   followingUserIdRef.current = followingUserId;
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const emitCurrentViewport = useCallback(() => {
+    const r = svgRef.current?.getBoundingClientRect();
+    if (!r || r.width === 0 || !socketRef.current?.connected || !token) return;
+    const curPan = panRef.current;
+    const curZoom = zoomRef.current || 1;
+    const centerX = (r.width / 2 - curPan.x) / curZoom;
+    const centerY = (r.height / 2 - curPan.y) / curZoom;
+    socketRef.current.emit('board_viewport', {
+      token,
+      center_x: Math.round(centerX * 10) / 10,
+      center_y: Math.round(centerY * 10) / 10,
+      zoom: Number(curZoom.toFixed(2)),
+    });
+    lastViewportEmitRef.current = Date.now();
+  }, [token]);
   const editOpenedAtRef = useRef<number>(0);
 
   const selectedElement = useMemo(
@@ -401,12 +422,16 @@ const Whiteboard = () => {
         setElements(serverElements);
         if (Array.isArray(data.users)) {
           setPresenceUsers(data.users);
+          const vpMap: Record<string, RemoteViewport> = { ...remoteViewportsRef.current };
           for (const u of data.users) {
             if (u.viewport && u.user_id !== userId) {
-              remoteViewportsRef.current[u.user_id] = u.viewport;
+              vpMap[u.user_id] = u.viewport;
             }
           }
+          remoteViewportsRef.current = vpMap;
+          setRemoteViewports(vpMap);
         }
+        requestAnimationFrame(() => emitCurrentViewport());
 
         // Flush any edits queued while offline during a brief 10-20s net drop
         if (pendingOpsRef.current.length > 0) {
@@ -465,11 +490,15 @@ const Whiteboard = () => {
       (data: { users: BoardPresenceUser[] }) => {
         const list = data.users || [];
         setPresenceUsers(list);
+        const vpMap: Record<string, RemoteViewport> = { ...remoteViewportsRef.current };
         for (const u of list) {
           if (u.viewport && u.user_id !== userId) {
-            remoteViewportsRef.current[u.user_id] = u.viewport;
+            vpMap[u.user_id] = u.viewport;
           }
         }
+        remoteViewportsRef.current = vpMap;
+        setRemoteViewports(vpMap);
+        requestAnimationFrame(() => emitCurrentViewport());
         const activeFollow = followingUserIdRef.current;
         if (activeFollow && !list.some((u) => u.user_id === activeFollow)) {
           setFollowingUserId(null);
@@ -496,6 +525,7 @@ const Whiteboard = () => {
           zoom: Math.min(2.5, Math.max(0.35, Number(data.zoom) || 1)),
         };
         remoteViewportsRef.current[data.user_id] = vp;
+        setRemoteViewports((prev) => ({ ...prev, [data.user_id]: vp }));
         if (followingUserIdRef.current === data.user_id) {
           const rect = svgRef.current?.getBoundingClientRect();
           if (rect) {
@@ -535,7 +565,7 @@ const Whiteboard = () => {
       socketRef.current = null;
       useConfirmModalStore.getState().clearActiveConnection('/board');
     };
-  }, [token, loading, locked, error, userId, userColor, userInitials, navigate, showToast]);
+  }, [token, loading, locked, error, userId, userColor, userInitials, navigate, showToast, emitCurrentViewport]);
 
   useEffect(() => {
     const { setActiveConnection, clearActiveConnection } = useConfirmModalStore.getState();
@@ -553,6 +583,7 @@ const Whiteboard = () => {
   }, [connected, token, loading, locked, error]);
 
   const jumpToCollaborator = useCallback((targetUserId: string) => {
+    if (targetUserId === userId) return;
     const rect = svgRef.current?.getBoundingClientRect();
     if (!rect) return;
     const vp = remoteViewportsRef.current[targetUserId];
@@ -567,12 +598,13 @@ const Whiteboard = () => {
     }
     const cursor = remoteCursorsRef.current[targetUserId];
     if (cursor) {
+      const curZoom = zoomRef.current || 1;
       setPan({
-        x: rect.width / 2 - cursor.x * zoom,
-        y: rect.height / 2 - cursor.y * zoom,
+        x: rect.width / 2 - cursor.x * curZoom,
+        y: rect.height / 2 - cursor.y * curZoom,
       });
     }
-  }, [zoom]);
+  }, [userId]);
 
   const toggleFollowUser = useCallback(
     (target: BoardPresenceUser) => {
@@ -585,7 +617,7 @@ const Whiteboard = () => {
       }
       setFollowingUserId(target.user_id);
       jumpToCollaborator(target.user_id);
-      showToast(`Following ${target.initials}'s view`);
+      showToast(`Following ${target.initials}'s location`);
     },
     [jumpToCollaborator, showToast, userId]
   );
@@ -593,32 +625,14 @@ const Whiteboard = () => {
   // Broadcast own canvas viewport (world center + zoom) so collaborators can follow like Figma
   useEffect(() => {
     if (!connected || !token || loading || locked || error) return;
-    const sock = socketRef.current;
-    const rect = svgRef.current?.getBoundingClientRect();
-    if (!sock || !sock.connected || !rect) return;
-
-    const emitViewport = () => {
-      const r = svgRef.current?.getBoundingClientRect();
-      if (!r || !socketRef.current?.connected) return;
-      const centerX = (r.width / 2 - pan.x) / zoom;
-      const centerY = (r.height / 2 - pan.y) / zoom;
-      socketRef.current.emit('board_viewport', {
-        token,
-        center_x: Math.round(centerX * 10) / 10,
-        center_y: Math.round(centerY * 10) / 10,
-        zoom: Number(zoom.toFixed(2)),
-      });
-      lastViewportEmitRef.current = Date.now();
-    };
-
     const elapsed = Date.now() - lastViewportEmitRef.current;
     if (elapsed >= 80) {
-      emitViewport();
+      emitCurrentViewport();
       return;
     }
-    const timer = window.setTimeout(emitViewport, 80 - elapsed);
+    const timer = window.setTimeout(emitCurrentViewport, 80 - elapsed);
     return () => window.clearTimeout(timer);
-  }, [connected, token, loading, locked, error, pan, zoom]);
+  }, [connected, token, loading, locked, error, pan, zoom, emitCurrentViewport]);
 
   // Prune stale remote cursors every 2s
   useEffect(() => {
@@ -1294,7 +1308,7 @@ const Whiteboard = () => {
   return (
     <div className="pt-24 sm:pt-28 px-3 sm:px-6 pb-6 max-w-[1440px] mx-auto flex flex-col gap-3">
       {/* Top Bar */}
-      <div className="glass-card px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="relative z-40 glass-card px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 flex-wrap">
           <button
             onClick={() => navigate('/board')}
@@ -1351,24 +1365,32 @@ const Whiteboard = () => {
                 {presenceUsers.slice(0, 6).map((u) => {
                   const isSelf = u.user_id === userId;
                   const isFollowed = followingUserId === u.user_id;
+                  if (isSelf) {
+                    return (
+                      <div
+                        key={u.user_id}
+                        title={`${u.initials} (You)`}
+                        className="w-7 h-7 rounded-full border-2 border-surface-card text-[10px] font-bold text-white flex items-center justify-center shadow-sm opacity-95 select-none"
+                        style={{ backgroundColor: u.color }}
+                      >
+                        {u.initials}
+                      </div>
+                    );
+                  }
                   return (
                     <button
                       key={u.user_id}
                       type="button"
-                      onClick={() => (isSelf ? setFollowMenuOpen((v) => !v) : toggleFollowUser(u))}
+                      onClick={() => toggleFollowUser(u)}
                       title={
-                        isSelf
-                          ? `${u.initials} (You)`
-                          : isFollowed
-                            ? `Following ${u.initials} — click to stop`
-                            : `Click to follow ${u.initials}`
+                        isFollowed
+                          ? `Following ${u.initials} — click to stop`
+                          : `Click to follow ${u.initials}'s location`
                       }
                       className={`w-7 h-7 rounded-full border-2 text-[10px] font-bold text-white flex items-center justify-center shadow-sm transition-transform cursor-pointer ${
                         isFollowed
                           ? 'border-white ring-2 ring-brand-primary scale-110 z-10'
-                          : isSelf
-                            ? 'border-surface-card opacity-95'
-                            : 'border-surface-card hover:scale-110 hover:z-10'
+                          : 'border-surface-card hover:scale-110 hover:z-10'
                       }`}
                       style={{ backgroundColor: u.color }}
                     >
@@ -1381,7 +1403,7 @@ const Whiteboard = () => {
                     type="button"
                     onClick={() => setFollowMenuOpen((v) => !v)}
                     className="w-7 h-7 rounded-full border-2 border-surface-card bg-surface-muted text-[10px] font-bold text-ink-primary flex items-center justify-center cursor-pointer"
-                    title="Show all collaborators"
+                    title="Show collaborators to follow"
                   >
                     +{presenceUsers.length - 6}
                   </button>
@@ -1399,18 +1421,22 @@ const Whiteboard = () => {
                         ? 'bg-brand-primary/15 border-brand-primary/35 text-brand-primary'
                         : 'bg-surface-muted/70 border-glass-border text-ink-primary hover:border-brand-primary/40'
                   }`}
-                  title="Follow a collaborator's screen"
+                  title="Follow another collaborator's board location"
                 >
                   <Users className="w-3.5 h-3.5" />
-                  <span>{followingUser ? `Following ${followingUser.initials}` : 'Follow'}</span>
+                  <span>
+                    {followingUser
+                      ? `Following ${followingUser.initials}`
+                      : `Follow (${otherCollaborators.length})`}
+                  </span>
                 </button>
               )}
 
-              {followMenuOpen && (
-                <div className="absolute right-0 top-10 z-40 w-60 rounded-2xl bg-surface-card/95 backdrop-blur border border-glass-border shadow-xl p-2.5 space-y-1.5">
-                  <div className="flex items-center justify-between px-1 pb-1.5 border-b border-glass-border">
+              {followMenuOpen && otherCollaborators.length > 0 && (
+                <div className="absolute right-0 top-10 z-50 w-72 rounded-2xl bg-surface-card backdrop-blur-xl border border-glass-border shadow-2xl p-3 space-y-2">
+                  <div className="flex items-center justify-between px-1 pb-2 border-b border-glass-border">
                     <span className="text-[11px] font-mono font-bold uppercase text-ink-muted">
-                      Collaborators ({presenceUsers.length})
+                      Follow Collaborator ({otherCollaborators.length})
                     </span>
                     <button
                       type="button"
@@ -1420,40 +1446,45 @@ const Whiteboard = () => {
                       <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                  <div className="max-h-56 overflow-y-auto space-y-1">
-                    {presenceUsers.map((u) => {
-                      const isSelf = u.user_id === userId;
+                  <div className="max-h-60 overflow-y-auto space-y-1.5">
+                    {otherCollaborators.map((u) => {
                       const isFollowed = followingUserId === u.user_id;
+                      const vp = remoteViewports[u.user_id] || u.viewport;
+                      const locLabel = vp
+                        ? `Board (${Math.round(vp.center_x)}, ${Math.round(vp.center_y)}) • ${Math.round((vp.zoom || 1) * 100)}%`
+                        : 'Synced at board origin';
                       return (
                         <div
                           key={u.user_id}
-                          className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl hover:bg-surface-muted/60"
+                          className="flex items-center justify-between gap-2 px-2 py-2 rounded-xl bg-surface-muted/45 hover:bg-surface-muted/80"
                         >
-                          <div className="flex items-center gap-2 min-w-0">
+                          <div className="flex items-center gap-2.5 min-w-0">
                             <span
-                              className="w-6 h-6 rounded-full text-[10px] font-bold text-white flex items-center justify-center flex-shrink-0"
+                              className="w-7 h-7 rounded-full text-[10px] font-bold text-white flex items-center justify-center flex-shrink-0"
                               style={{ backgroundColor: u.color }}
                             >
                               {u.initials}
                             </span>
-                            <span className="text-xs font-semibold text-ink-primary truncate">
-                              {u.initials}
-                              {isSelf ? ' (You)' : ''}
-                            </span>
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold text-ink-primary truncate">
+                                {u.initials}
+                              </div>
+                              <div className="text-[10px] font-mono text-ink-muted truncate">
+                                {locLabel}
+                              </div>
+                            </div>
                           </div>
-                          {!isSelf && (
-                            <button
-                              type="button"
-                              onClick={() => toggleFollowUser(u)}
-                              className={`px-2 py-1 rounded-lg text-[10px] font-bold uppercase cursor-pointer ${
-                                isFollowed
-                                  ? 'bg-rose-500/15 text-rose-500'
-                                  : 'bg-brand-primary/15 text-brand-primary hover:bg-brand-primary/25'
-                              }`}
-                            >
-                              {isFollowed ? 'Stop' : 'Follow'}
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => toggleFollowUser(u)}
+                            className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase cursor-pointer flex-shrink-0 ${
+                              isFollowed
+                                ? 'bg-rose-500/15 text-rose-500'
+                                : 'bg-brand-primary/15 text-brand-primary hover:bg-brand-primary/25'
+                            }`}
+                          >
+                            {isFollowed ? 'Stop' : 'Follow'}
+                          </button>
                         </div>
                       );
                     })}
@@ -1527,9 +1558,9 @@ const Whiteboard = () => {
       </div>
 
       {/* Horizontal Top Toolbox + Full-Width Stage */}
-      <div className="flex flex-col gap-3">
+      <div className="relative z-10 flex flex-col gap-3">
         {/* Top Tools Palette */}
-        <div className="glass-card px-3 py-2 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="relative z-20 glass-card px-3 py-2 flex flex-wrap items-center justify-between gap-2.5">
           {/* Drawing Tools */}
           <div className="flex items-center gap-1 overflow-x-auto py-0.5">
             {TOOLS.map((t) => {
@@ -1720,22 +1751,28 @@ const Whiteboard = () => {
             boxShadow: followingUser ? `inset 0 0 0 3px ${followingUser.color}` : undefined,
           }}
         >
-          {followingUser && (
-            <div
-              className="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 px-3.5 py-1.5 rounded-full text-xs font-semibold text-white shadow-lg"
-              style={{ backgroundColor: followingUser.color }}
-            >
-              <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
-              <span>Following {followingUser.initials}</span>
-              <button
-                type="button"
-                onClick={() => setFollowingUserId(null)}
-                className="px-2 py-0.5 rounded-full bg-black/25 hover:bg-black/40 text-[11px] font-bold cursor-pointer"
+          {followingUser && (() => {
+            const fvp = remoteViewports[followingUser.user_id] || followingUser.viewport;
+            return (
+              <div
+                className="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 px-3.5 py-1.5 rounded-full text-xs font-semibold text-white shadow-lg"
+                style={{ backgroundColor: followingUser.color }}
               >
-                Stop
-              </button>
-            </div>
-          )}
+                <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
+                <span>
+                  Following {followingUser.initials}
+                  {fvp ? ` • (${Math.round(fvp.center_x)}, ${Math.round(fvp.center_y)})` : ''}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setFollowingUserId(null)}
+                  className="px-2 py-0.5 rounded-full bg-black/25 hover:bg-black/40 text-[11px] font-bold cursor-pointer"
+                >
+                  Stop
+                </button>
+              </div>
+            );
+          })()}
           <svg
             ref={svgRef}
             onPointerDown={handlePointerDown}
