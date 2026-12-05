@@ -293,7 +293,9 @@ const AdminPanel = () => {
     });
   };
 
-  const handleCleanStorage = async (mode: 'expired' | 'orphans' | 'all') => {
+  const handleCleanStorage = async (
+    mode: 'expired' | 'orphans' | 'all' | 'r2_orphans' | 'r2_all'
+  ) => {
     setCleaningMode(mode);
     try {
       const res = await adminApi.cleanStorage(mode);
@@ -1290,6 +1292,72 @@ const AdminPanel = () => {
                   className="py-2.5 px-4 rounded-xl bg-rose-500/15 text-rose-500 hover:bg-rose-500/25 font-bold text-xs uppercase tracking-wider transition-colors disabled:opacity-50"
                 >
                   {cleaningMode === 'all' ? 'Wiping...' : 'Wipe All Storage'}
+                </button>
+              </div>
+            </div>
+
+            {/* Cloudflare R2 Bucket Clean Controls */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="glass-card p-6 flex flex-col justify-between gap-4">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-display font-bold text-lg text-ink-primary flex items-center gap-2">
+                      <Cloud className="w-5 h-5 text-brand-primary" /> Clean R2 Orphans &amp; Multipart
+                    </h3>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase ${
+                        storage?.r2?.enabled
+                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                          : 'bg-surface-muted text-ink-muted'
+                      }`}
+                    >
+                      {storage?.r2?.enabled ? 'R2 Active' : 'R2 Off'}
+                    </span>
+                  </div>
+                  <p className="text-xs sm:text-sm text-ink-muted mt-1.5">
+                    Deletes stray objects in Cloudflare R2 not linked to an active share and aborts stalled (&gt;30m) multipart uploads. Keeps active R2 shares intact.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleCleanStorage('r2_orphans')}
+                  disabled={cleaningMode !== null || !storage?.r2?.enabled}
+                  className="liquid-button py-2.5 text-xs uppercase tracking-wider disabled:opacity-45"
+                >
+                  {cleaningMode === 'r2_orphans' ? 'Cleaning R2...' : 'Purge R2 Orphans'}
+                </button>
+              </div>
+
+              <div className="glass-card p-6 flex flex-col justify-between gap-4 border-rose-500/30">
+                <div>
+                  <h3 className="font-display font-bold text-lg text-rose-500 flex items-center gap-2">
+                    <Cloud className="w-5 h-5" /> Wipe Entire R2 Bucket
+                  </h3>
+                  <p className="text-xs sm:text-sm text-ink-muted mt-1.5">
+                    Deletes ALL objects and aborts ALL incomplete multipart uploads inside{' '}
+                    <span className="font-mono">{storage?.r2?.bucket_name || 'R2 bucket'}</span>{' '}
+                    ({formatBytes(storage?.r2?.active_bytes || 0, 2)} tracked active) immediately.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={cleaningMode !== null || !storage?.r2?.enabled}
+                  onClick={() =>
+                    openConfirm({
+                      title: 'Wipe Entire Cloudflare R2 Bucket?',
+                      subtitle: 'Irreversible Cloud Action',
+                      message:
+                        'This will delete ALL objects and abort all incomplete multipart uploads inside your Cloudflare R2 bucket immediately, including active >1 GB shares.',
+                      confirmLabel: 'Wipe R2 Bucket',
+                      cancelLabel: 'Cancel',
+                      variant: 'danger',
+                      icon: 'warning',
+                      onConfirm: () => handleCleanStorage('r2_all'),
+                    })
+                  }
+                  className="py-2.5 px-4 rounded-xl bg-rose-500/15 text-rose-500 hover:bg-rose-500/25 font-bold text-xs uppercase tracking-wider transition-colors disabled:opacity-45"
+                >
+                  {cleaningMode === 'r2_all' ? 'Wiping R2...' : 'Wipe R2 Bucket'}
                 </button>
               </div>
             </div>

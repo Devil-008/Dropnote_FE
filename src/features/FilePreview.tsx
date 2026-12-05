@@ -57,6 +57,7 @@ const FilePreview = () => {
   const [dlBytes, setDlBytes] = useState(0);
   const [dlSpeed, setDlSpeed] = useState(0);
   const [dlEta, setDlEta] = useState<number | null>(null);
+  const [r2BrowserStarted, setR2BrowserStarted] = useState(false);
   const [successDetails, setSuccessDetails] = useState<DownloadSuccessDetails | null>(null);
 
   const autoTriggeredRef = useRef(false);
@@ -102,6 +103,7 @@ const FilePreview = () => {
 
       setDownloading(true);
       setDecrypting(false);
+      setR2BrowserStarted(false);
       setActiveIndex(fileIndex ?? null);
       setDlProgress(0);
       setDlBytes(0);
@@ -210,17 +212,91 @@ const FilePreview = () => {
 
             setDlProgress(100);
             setDlEta(0);
+            fileApi.confirmR2Downloaded(token).catch(() => {});
           } else {
-            // Direct streaming download from Cloudflare R2 via browser download manager (0 MB JS RAM)
-            setDlProgress(100);
-            setDlBytes(size || info.size || 0);
-            setDlEta(0);
-            const link = document.createElement('a');
-            link.href = download_url;
-            link.setAttribute('download', file_name || info.name);
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
+            let diskWritable: FileSystemWritableFileStream | null = null;
+            if (typeof window !== 'undefined' && typeof (window as any).showSaveFilePicker === 'function') {
+              try {
+                const handle = await (window as any).showSaveFilePicker({
+                  suggestedName: file_name || info.name || 'download',
+                });
+                diskWritable = await handle.createWritable();
+              } catch (pickerErr: any) {
+                if (pickerErr?.name === 'AbortError') {
+                  setDownloading(false);
+                  setActiveIndex(null);
+                  return;
+                }
+                diskWritable = null;
+              }
+            }
+
+            if (diskWritable) {
+              const resp = await fetch(download_url);
+              if (!resp.ok || !resp.body) {
+                await diskWritable.abort().catch(() => {});
+                throw new Error(`Cloud download failed (${resp.status}).`);
+              }
+
+              const expectedTotal = Number(resp.headers.get('Content-Length') || 0) || size || info.size || 0;
+              const reader = resp.body.getReader();
+              let totalLoaded = 0;
+
+              try {
+                while (true) {
+                  const { value, done } = await reader.read();
+                  if (done) break;
+                  if (value && value.length > 0) {
+                    const writeBuf = new Uint8Array(value.length);
+                    writeBuf.set(value);
+                    await diskWritable.write(writeBuf);
+                    totalLoaded += value.length;
+
+                    const pct =
+                      expectedTotal > 0 ? Math.min(99, Math.round((totalLoaded / expectedTotal) * 100)) : 0;
+                    setDlBytes(totalLoaded);
+                    setDlProgress(pct);
+                    const tNow = performance.now();
+                    const st = dlSpeedRef.current;
+                    const dtMs = tNow - st.lastTime;
+                    if (dtMs >= 150) {
+                      const dBytes = Math.max(0, totalLoaded - st.lastBytes);
+                      const instant = (dBytes / dtMs) * 1000;
+                      const smoothed = st.emaSpeed > 0 ? st.emaSpeed * 0.65 + instant * 0.35 : instant;
+                      st.lastTime = tNow;
+                      st.lastBytes = totalLoaded;
+                      st.emaSpeed = smoothed;
+                      const elapsedSec = Math.max(0.1, (tNow - st.startTime) / 1000);
+                      const eff = smoothed > 0 ? smoothed : totalLoaded / elapsedSec;
+                      setDlSpeed(eff);
+                      if (expectedTotal > 0 && eff > 0) {
+                        setDlEta(Math.max(0, expectedTotal - totalLoaded) / eff);
+                      }
+                    }
+                  }
+                }
+                await diskWritable.close();
+              } catch (streamErr) {
+                await diskWritable.abort().catch(() => {});
+                throw streamErr;
+              }
+
+              setDlProgress(100);
+              setDlEta(0);
+              fileApi.confirmR2Downloaded(token).catch(() => {});
+            } else {
+              // Fallback for browsers without File System Access API: hand off to native download manager
+              // without falsely marking 100% complete on page.
+              const link = document.createElement('a');
+              link.href = download_url;
+              link.setAttribute('download', file_name || info.name);
+              document.body.appendChild(link);
+              link.click();
+              link.remove();
+              setR2BrowserStarted(true);
+              showToast(`Download started in your browser for ${file_name || info.name}!`, 'info');
+              return;
+            }
           }
 
           playSuccessChime();
@@ -234,7 +310,7 @@ const FilePreview = () => {
             isBundle: false,
             isBundleItem: false,
           });
-          showToast(`Downloading ${targetName} directly from Cloudflare R2!`);
+          showToast(`Downloaded ${targetName} directly from Cloudflare R2!`);
           return;
         }
 
@@ -344,6 +420,7 @@ const FilePreview = () => {
   useEffect(() => {
     if (
       info &&
+      info.storage_provider !== 'r2' &&
       !info.requires_password &&
       !info.is_bundle &&
       (!info.is_e2ee || Boolean(e2eeKey.trim())) &&
@@ -521,6 +598,15 @@ const FilePreview = () => {
             </p>
           </div>
         </div>
+
+        {r2BrowserStarted && (
+          <div className="p-4 rounded-2xl bg-brand-primary/10 border border-brand-primary/25 text-xs sm:text-sm text-ink-primary">
+            <p className="font-semibold text-brand-primary">Download started in your browser!</p>
+            <p className="text-xs text-ink-muted mt-1">
+              Check your browser&apos;s downloads bar for live progress. Keep your browser open until the transfer finishes (link expires in 5 minutes).
+            </p>
+          </div>
+        )}
 
         {error && (
           <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-rose-500 text-sm text-center">

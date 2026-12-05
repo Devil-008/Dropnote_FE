@@ -106,6 +106,9 @@ export const fileApi = {
 
   requestR2DownloadUrl: (token: string, password?: string) =>
     api.post(`/files/download/${token}`, { password }),
+
+  confirmR2Downloaded: (token: string) =>
+    api.post(`/files/r2/download-complete/${token}`),
 };
 
 export const noteApi = {
@@ -178,7 +181,7 @@ export const adminApi = {
   stopScreen: (token: string) =>
     api.delete(`/admin/screens/${token}`, { headers: adminHeaders() }),
 
-  cleanStorage: (mode: 'expired' | 'orphans' | 'all') =>
+  cleanStorage: (mode: 'expired' | 'orphans' | 'all' | 'r2_orphans' | 'r2_all') =>
     api.post('/admin/storage/clean', { mode }, { headers: adminHeaders() }),
 
   getLogs: () =>

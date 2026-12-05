@@ -94,6 +94,10 @@ const FileUpload = () => {
     downloadCount: number;
     downloadedAt: Date;
   } | null>(null);
+  const [downloadStartedInfo, setDownloadStartedInfo] = useState<{
+    fileName: string;
+    startedAt: Date;
+  } | null>(null);
   const [partialDownloads, setPartialDownloads] = useState<number>(0);
   const [errorMessage, setErrorMessage] = useState('');
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
@@ -186,6 +190,18 @@ const FileUpload = () => {
     });
 
     socket.on(
+      'share_download_started',
+      (data: { token: string; file_name: string; downloaded_at: string }) => {
+        if (data.token !== token) return;
+        setDownloadStartedInfo({
+          fileName: data.file_name,
+          startedAt: data.downloaded_at ? new Date(data.downloaded_at) : new Date(),
+        });
+        showToast(`Recipient started downloading "${data.file_name}"...`, 'info');
+      }
+    );
+
+    socket.on(
       'share_downloaded',
       (data: {
         token: string;
@@ -200,6 +216,7 @@ const FileUpload = () => {
           setPartialDownloads((prev) => prev + 1);
           showToast(`Recipient downloaded "${data.file_name}"!`);
         } else {
+          setDownloadStartedInfo(null);
           setDeliveredInfo({
             fileName: data.file_name,
             downloadCount: data.download_count || 1,
@@ -318,6 +335,7 @@ const FileUpload = () => {
     const batchTotalBytes = files.reduce((acc, f) => acc + f.size, 0);
     setUploadStatus('uploading');
     setDeliveredInfo(null);
+    setDownloadStartedInfo(null);
     setPartialDownloads(0);
     setProgress(0);
     setBytesTransferred(0);
@@ -1124,6 +1142,17 @@ const FileUpload = () => {
 
                 {uploadStatus === 'success' && shareResult && !deliveredInfo && (
                   <div className="space-y-6">
+                    {downloadStartedInfo && (
+                      <div className="p-3.5 rounded-2xl bg-brand-primary/12 border border-brand-primary/25 flex items-center justify-between gap-2 text-xs sm:text-sm text-brand-primary font-semibold">
+                        <span className="flex items-center gap-2">
+                          <Download className="w-4 h-4 animate-bounce flex-shrink-0" />
+                          Recipient started downloading &ldquo;{downloadStartedInfo.fileName}&rdquo;...
+                        </span>
+                        <span className="text-[11px] font-mono opacity-80">
+                          {downloadStartedInfo.startedAt.toLocaleTimeString()}
+                        </span>
+                      </div>
+                    )}
                     {partialDownloads > 0 && (
                       <div className="p-3.5 rounded-2xl bg-emerald-500/12 border border-emerald-500/25 flex items-center justify-between gap-2 text-xs sm:text-sm text-emerald-600 dark:text-emerald-400 font-semibold">
                         <span className="flex items-center gap-2">
