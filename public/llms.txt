@@ -13,8 +13,8 @@ DropNote (`https://dropnote.tech`) is a real-time web application developed by *
 
 ## Core Features
 
-1. **Chunked File Sharing & Client-Side E2EE (`https://dropnote.tech/share`)**
-   - Upload single files or multi-file bundles (auto-packaged as ZIP or individually downloadable) up to **1 GB** using 5 MB chunked transfers.
+1. **Chunked & Large File Sharing with Client-Side E2EE (`https://dropnote.tech/share`)**
+   - Upload files up to **1 GB** via 5 MB chunks, and files **> 1 GB up to 5 GB** directly to ephemeral Cloudflare R2 multipart storage with zero VPS disk load.
    - Optional **zero-knowledge AES-256-GCM end-to-end client-side encryption** (key kept in the URL `#fragment`, never sent to the server).
    - Real-time upload and download speed telemetry with live progress rings and ETA.
    - 6-digit share codes + scannable QR codes + real-time Socket.IO sender delivery confirmation alert.
@@ -32,8 +32,10 @@ DropNote (`https://dropnote.tech`) is a real-time web application developed by *
    - Optional room passcode lock, refresh persistence, seamless reconnect sync, and **30-minute post-close auto-expiry**.
    - 1-click **PNG** (2x high-DPI) and **SVG** vector export.
 
-4. **P2P WebRTC Screen Sharing & Live Paint Annotations (`https://dropnote.tech/screen`)**
-   - Direct peer-to-peer WebRTC screen & audio streaming with STUN/TURN NAT traversal using a 6-digit room code or direct URL—zero server video bandwidth load.
+4. **P2P WebRTC Screen Sharing, Room Voice & 60-Min Recording (`https://dropnote.tech/screen`)**
+   - Direct peer-to-peer WebRTC screen & audio streaming with STUN/TURN NAT traversal using a 6-digit room code or direct URL—zero server video bandwidth load, adaptive multi-viewer bitrate scaling, and configurable room participant caps.
+   - Built-in interactive WebRTC room voice with mic toggle and presenter host moderation (`Mute`, `Allow Unmute`, `Mute All`).
+   - Client-side browser recording (up to **60 minutes**, streaming straight to disk on Chromium via `showSaveFilePicker` or IndexedDB fallback) with optional mic voice & live annotation burn-in.
    - Real-time interactive annotation canvas overlaid on the stream: freehand pen, highlighter, arrows, rectangles, laser pointer, text notes, PNG frame capture, ephemeral room chat, and optional viewer drawing permission.
 
 ## Technical Architecture

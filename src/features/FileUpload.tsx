@@ -26,6 +26,7 @@ import {
   KeyRound,
   Shield,
 } from 'lucide-react';
+import axios from 'axios';
 import QRCode from 'qrcode';
 import { fileApi, API_BASE_URL } from '../utils/api';
 import { formatBytes, formatCountdown, formatEta, formatSpeed } from '../utils/format';
@@ -43,8 +44,16 @@ import {
   isWebCryptoAvailable,
 } from '../utils/e2ee';
 
-const CHUNK_SIZE = 5 * 1024 * 1024; // 5MB
-const MAX_TOTAL_BYTES = 1024 * 1024 * 1024; // 1GB
+const CHUNK_SIZE = 5 * 1024 * 1024; // 5MB local chunk
+const MAX_LOCAL_TOTAL_BYTES = 1024 * 1024 * 1024; // 1GB local limit
+
+interface R2ConfigState {
+  enabled: boolean;
+  max_file_bytes: number;
+  max_active_bytes: number;
+  active_bytes: number;
+  chunk_bytes: number;
+}
 
 const FileUpload = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -87,6 +96,7 @@ const FileUpload = () => {
   const [partialDownloads, setPartialDownloads] = useState<number>(0);
   const [errorMessage, setErrorMessage] = useState('');
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
+  const [r2Config, setR2Config] = useState<R2ConfigState | null>(null);
 
   const speedRef = useRef({
     startTime: 0,
@@ -110,6 +120,13 @@ const FileUpload = () => {
     }
     return () => clearActiveConnection('/share');
   }, [uploadStatus]);
+
+  useEffect(() => {
+    fileApi
+      .getR2Config()
+      .then((res) => setR2Config(res.data))
+      .catch(() => setR2Config(null));
+  }, []);
 
   useEffect(() => {
     const codeParam = searchParams.get('code');
@@ -200,6 +217,14 @@ const FileUpload = () => {
     };
   }, [uploadStatus, shareResult?.token, showToast]);
 
+  const maxAllowedBytes =
+    r2Config?.enabled && files.length <= 1
+      ? Math.max(MAX_LOCAL_TOTAL_BYTES, r2Config.max_file_bytes)
+      : MAX_LOCAL_TOTAL_BYTES;
+
+  const isR2DirectTransfer =
+    Boolean(r2Config?.enabled) && files.length === 1 && files[0].size > MAX_LOCAL_TOTAL_BYTES;
+
   const addSelectedFiles = (incoming: FileList | File[]) => {
     const incomingArr = Array.from(incoming);
     if (incomingArr.length === 0) return;
@@ -211,8 +236,19 @@ const FileUpload = () => {
     for (const candidate of incomingArr) {
       const key = `${candidate.name}-${candidate.size}-${candidate.lastModified}`;
       if (existingKeys.has(key)) continue;
-      if (runningBytes + candidate.size > MAX_TOTAL_BYTES) {
-        showToast('Combined total size cannot exceed 1 GB.', 'error');
+
+      const projectedCount = merged.length + 1;
+      const effectiveCap =
+        r2Config?.enabled && projectedCount === 1
+          ? Math.max(MAX_LOCAL_TOTAL_BYTES, r2Config.max_file_bytes)
+          : MAX_LOCAL_TOTAL_BYTES;
+
+      if (runningBytes + candidate.size > effectiveCap) {
+        const capLabel =
+          projectedCount > 1
+            ? 'Multi-file ZIP bundles are limited to 1 GB (single files up to 5 GB supported via R2 Cloud).'
+            : `Single file size cannot exceed ${formatBytes(effectiveCap, 1)}.`;
+        showToast(capLabel, 'error');
         break;
       }
       existingKeys.add(key);
@@ -299,94 +335,188 @@ const FileUpload = () => {
       emaSpeed: 0,
     };
 
+    let activeR2Session: { object_key: string; upload_id: string } | null = null;
+
     try {
       let cryptoBundle: { key: CryptoKey; keyString: string } | null = null;
       if (e2eeEnabled) {
         cryptoBundle = await generateE2EEKey();
       }
 
-      let completedBytesAcrossFiles = 0;
-      const uploadedItems: { file_id: string; total_chunks: number }[] = [];
+      let finalizeData: any;
 
-      for (let fIdx = 0; fIdx < files.length; fIdx++) {
-        const currentFile = files[fIdx];
-        setCurrentFileLabel(
-          files.length > 1
-            ? `File ${fIdx + 1} of ${files.length}: ${currentFile.name}`
-            : currentFile.name
-        );
+      if (isR2DirectTransfer) {
+        const singleFile = files[0];
+        setCurrentFileLabel(`${singleFile.name} (R2 Direct Cloud)`);
 
-        const initRes = await fileApi.initUpload({
-          name: currentFile.name,
-          size: currentFile.size,
-          mime: currentFile.type || 'application/octet-stream',
+        const r2Init = await fileApi.initR2Upload({
+          name: singleFile.name,
+          size: singleFile.size,
+          mime: singleFile.type || 'application/octet-stream',
+          is_e2ee: Boolean(cryptoBundle),
         });
-        const { file_id } = initRes.data;
-
+        const { object_key, upload_id, chunk_bytes } = r2Init.data;
+        activeR2Session = { object_key, upload_id };
+        const partSize = chunk_bytes || 16 * 1024 * 1024;
+        const totalParts = Math.max(1, Math.ceil(singleFile.size / partSize));
         const baseIv = cryptoBundle ? createBaseIv() : null;
-        const totalChunks = Math.max(1, Math.ceil(currentFile.size / CHUNK_SIZE));
-        let completedBytesInFile = 0;
 
-        for (let i = 0; i < totalChunks; i++) {
-          const start = i * CHUNK_SIZE;
-          const end = Math.min(start + CHUNK_SIZE, currentFile.size);
-          const plainSlice = currentFile.slice(start, end);
-          const chunkBytes = end - start;
+        const completedParts: { part_number: number; etag: string }[] = [];
+        let uploadedBytes = 0;
 
-          let payloadBlob: Blob = plainSlice;
-          if (cryptoBundle && baseIv) {
-            const plainBuf = await plainSlice.arrayBuffer();
-            const encBytes = await encryptFileChunk(
-              new Uint8Array(plainBuf),
-              i,
-              cryptoBundle.key,
-              baseIv,
-              CHUNK_SIZE
-            );
-            payloadBlob = new Blob([encBytes], { type: 'application/octet-stream' });
+        const BATCH_SIZE = 20;
+        for (let batchStart = 1; batchStart <= totalParts; batchStart += BATCH_SIZE) {
+          const partNumbers: number[] = [];
+          for (let pn = batchStart; pn < Math.min(batchStart + BATCH_SIZE, totalParts + 1); pn++) {
+            partNumbers.push(pn);
           }
 
-          await fileApi.uploadChunk(file_id, i, payloadBlob, (loadedInChunk) => {
-            const cappedChunkLoaded = Math.min(loadedInChunk, chunkBytes);
-            updateRealtimeTelemetry(
-              completedBytesAcrossFiles + completedBytesInFile + cappedChunkLoaded,
-              batchTotalBytes
-            );
+          const signRes = await fileApi.signR2Parts({
+            object_key,
+            upload_id,
+            part_numbers: partNumbers,
           });
+          const signedList: { part_number: number; url: string }[] = signRes.data.parts || [];
 
-          completedBytesInFile += chunkBytes;
-          updateRealtimeTelemetry(
-            completedBytesAcrossFiles + completedBytesInFile,
-            batchTotalBytes
-          );
+          for (const signed of signedList) {
+            const idx = signed.part_number - 1;
+            const start = idx * partSize;
+            const end = Math.min(start + partSize, singleFile.size);
+            const slice = singleFile.slice(start, end);
+            const sliceBytes = end - start;
+
+            let payloadBlob: Blob = slice;
+            if (cryptoBundle && baseIv) {
+              const plainBuf = await slice.arrayBuffer();
+              const encBytes = await encryptFileChunk(
+                new Uint8Array(plainBuf),
+                idx,
+                cryptoBundle.key,
+                baseIv,
+                partSize
+              );
+              payloadBlob = new Blob([encBytes], { type: 'application/octet-stream' });
+            }
+
+            const putRes = await axios.put(signed.url, payloadBlob, {
+              headers: { 'Content-Type': 'application/octet-stream' },
+              onUploadProgress: (evt) => {
+                const loadedPart = Math.min(evt.loaded, sliceBytes);
+                updateRealtimeTelemetry(uploadedBytes + loadedPart, singleFile.size);
+              },
+            });
+
+            const etagHeader = putRes.headers?.etag || putRes.headers?.ETag;
+            if (!etagHeader) {
+              throw new Error(
+                'R2 CORS must expose the ETag header (ExposeHeaders: ["ETag"]) to finalize multipart upload.'
+              );
+            }
+            completedParts.push({ part_number: signed.part_number, etag: String(etagHeader) });
+            uploadedBytes += sliceBytes;
+            updateRealtimeTelemetry(uploadedBytes, singleFile.size);
+          }
         }
 
-        completedBytesAcrossFiles += currentFile.size;
-        uploadedItems.push({ file_id, total_chunks: totalChunks });
-      }
+        setBytesTransferred(singleFile.size);
+        setEtaSeconds(0);
 
-      setBytesTransferred(batchTotalBytes);
-      setEtaSeconds(0);
-
-      let finalizeData: any;
-      if (uploadedItems.length === 1) {
-        const res = await fileApi.finalizeUpload(uploadedItems[0].file_id, {
-          total_chunks: uploadedItems[0].total_chunks,
+        const completeRes = await fileApi.completeR2Upload({
+          object_key,
+          upload_id,
+          parts: completedParts,
+          name: singleFile.name,
+          size: singleFile.size,
+          mime: singleFile.type || 'application/octet-stream',
           password: password || undefined,
           expires_in: 10,
           is_e2ee: Boolean(cryptoBundle),
         });
-        finalizeData = res.data;
+        activeR2Session = null;
+        finalizeData = completeRes.data;
       } else {
-        setIsBundling(true);
-        const res = await fileApi.finalizeBundle({
-          items: uploadedItems,
-          password: password || undefined,
-          expires_in: 10,
-          is_e2ee: Boolean(cryptoBundle),
-        });
-        finalizeData = res.data;
-        setIsBundling(false);
+        let completedBytesAcrossFiles = 0;
+        const uploadedItems: { file_id: string; total_chunks: number }[] = [];
+
+        for (let fIdx = 0; fIdx < files.length; fIdx++) {
+          const currentFile = files[fIdx];
+          setCurrentFileLabel(
+            files.length > 1
+              ? `File ${fIdx + 1} of ${files.length}: ${currentFile.name}`
+              : currentFile.name
+          );
+
+          const initRes = await fileApi.initUpload({
+            name: currentFile.name,
+            size: currentFile.size,
+            mime: currentFile.type || 'application/octet-stream',
+          });
+          const { file_id } = initRes.data;
+
+          const baseIv = cryptoBundle ? createBaseIv() : null;
+          const totalChunks = Math.max(1, Math.ceil(currentFile.size / CHUNK_SIZE));
+          let completedBytesInFile = 0;
+
+          for (let i = 0; i < totalChunks; i++) {
+            const start = i * CHUNK_SIZE;
+            const end = Math.min(start + CHUNK_SIZE, currentFile.size);
+            const plainSlice = currentFile.slice(start, end);
+            const chunkBytes = end - start;
+
+            let payloadBlob: Blob = plainSlice;
+            if (cryptoBundle && baseIv) {
+              const plainBuf = await plainSlice.arrayBuffer();
+              const encBytes = await encryptFileChunk(
+                new Uint8Array(plainBuf),
+                i,
+                cryptoBundle.key,
+                baseIv,
+                CHUNK_SIZE
+              );
+              payloadBlob = new Blob([encBytes], { type: 'application/octet-stream' });
+            }
+
+            await fileApi.uploadChunk(file_id, i, payloadBlob, (loadedInChunk) => {
+              const cappedChunkLoaded = Math.min(loadedInChunk, chunkBytes);
+              updateRealtimeTelemetry(
+                completedBytesAcrossFiles + completedBytesInFile + cappedChunkLoaded,
+                batchTotalBytes
+              );
+            });
+
+            completedBytesInFile += chunkBytes;
+            updateRealtimeTelemetry(
+              completedBytesAcrossFiles + completedBytesInFile,
+              batchTotalBytes
+            );
+          }
+
+          completedBytesAcrossFiles += currentFile.size;
+          uploadedItems.push({ file_id, total_chunks: totalChunks });
+        }
+
+        setBytesTransferred(batchTotalBytes);
+        setEtaSeconds(0);
+
+        if (uploadedItems.length === 1) {
+          const res = await fileApi.finalizeUpload(uploadedItems[0].file_id, {
+            total_chunks: uploadedItems[0].total_chunks,
+            password: password || undefined,
+            expires_in: 10,
+            is_e2ee: Boolean(cryptoBundle),
+          });
+          finalizeData = res.data;
+        } else {
+          setIsBundling(true);
+          const res = await fileApi.finalizeBundle({
+            items: uploadedItems,
+            password: password || undefined,
+            expires_in: 10,
+            is_e2ee: Boolean(cryptoBundle),
+          });
+          finalizeData = res.data;
+          setIsBundling(false);
+        }
       }
 
       setProgress(100);
@@ -425,6 +555,9 @@ const FileUpload = () => {
           : 'File uploaded and ready to share!'
       );
     } catch (err: any) {
+      if (activeR2Session) {
+        fileApi.abortR2Upload(activeR2Session).catch(() => {});
+      }
       setIsBundling(false);
       const msg =
         err.response?.data?.error ||
@@ -469,7 +602,9 @@ const FileUpload = () => {
             Multiple Files Supported
           </span>
           <span className="px-3 py-1 rounded-full bg-surface-card border border-glass-border">
-            Up to 1 GB Total
+            {r2Config?.enabled
+              ? `Up to ${formatBytes(r2Config.max_file_bytes, 0)} (R2 Direct)`
+              : 'Up to 1 GB Total'}
           </span>
           <span className="px-3 py-1 rounded-full bg-surface-card border border-glass-border">
             Realtime MB/s Telemetry
@@ -593,8 +728,15 @@ const FileUpload = () => {
                                 <p className="font-display font-bold text-sm text-ink-primary">
                                   {files.length} {files.length === 1 ? 'File' : 'Files'} Queued
                                 </p>
-                                <p className="text-[11px] font-mono text-ink-muted">
-                                  Total: {formatBytes(totalSelectedBytes)} / 1 GB
+                                <p className="text-[11px] font-mono text-ink-muted flex flex-wrap items-center gap-2">
+                                  <span>
+                                    Total: {formatBytes(totalSelectedBytes)} / {formatBytes(maxAllowedBytes, 0)}
+                                  </span>
+                                  {isR2DirectTransfer && (
+                                    <span className="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-500 font-bold">
+                                      Cloudflare R2 Direct • Zero VPS Load
+                                    </span>
+                                  )}
                                 </p>
                               </div>
                             </div>
@@ -670,7 +812,9 @@ const FileUpload = () => {
                             Click or Drag &amp; Drop One or Multiple Files
                           </p>
                           <p className="text-xs sm:text-sm text-ink-muted mt-1.5">
-                            Select as many files as you need (up to 1 GB combined) into one share code
+                            {r2Config?.enabled
+                              ? `Multi-file bundles up to 1 GB, or single huge files up to ${formatBytes(r2Config.max_file_bytes, 0)} directly via Cloudflare R2`
+                              : 'Select as many files as you need (up to 1 GB combined) into one share code'}
                           </p>
                           <span className="inline-flex items-center gap-1.5 mt-4 px-4 py-1.5 rounded-full text-xs font-semibold bg-brand-primary/10 text-brand-primary border border-brand-primary/20">
                             Browse Files
@@ -805,7 +949,9 @@ const FileUpload = () => {
                           : currentFileLabel}
                       </h3>
                       <p className="text-xs sm:text-sm text-ink-muted mt-1">
-                        Streaming 5 MB chunks &amp; verifying integrity...
+                        {isR2DirectTransfer
+                          ? 'Uploading 16 MB parts directly to Cloudflare R2 (Zero VPS bandwidth)...'
+                          : 'Streaming 5 MB chunks & verifying integrity...'}
                       </p>
                     </div>
 

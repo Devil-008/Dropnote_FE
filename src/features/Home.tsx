@@ -18,11 +18,12 @@ import {
   MonitorUp,
   PenTool,
   Pencil,
-  Highlighter,
   Type,
   StickyNote,
   FileImage,
   Shapes,
+  Mic,
+  Video,
 } from 'lucide-react';
 import { SegmentedRing } from '../components/SegmentedRing';
 import { FaqSection } from '../components/FaqSection';
@@ -118,7 +119,7 @@ const Home = () => {
         </h1>
 
         <p className="text-base sm:text-lg text-ink-muted max-w-2xl mx-auto mt-5 leading-relaxed">
-          Drop files up to 1 GB with live transfer speed &amp; ETA, edit live notepads, sketch on a collaborative whiteboard, or share your screen P2P using instant 6-digit codes. No sign-ups, automatic wipe.
+          Drop files up to 5 GB directly via encrypted cloud &amp; chunked transfer, collaborate on live notepads &amp; whiteboards, or share your screen P2P with interactive room voice and 60-minute free client recording.
         </p>
 
         {/* Primary Hero CTAs + Quick Code Jump */}
@@ -207,10 +208,10 @@ const Home = () => {
                   <Gauge className="w-4 h-4" /> Real-time File Transfer
                 </div>
                 <h2 className="text-2xl sm:text-3xl font-display font-bold text-ink-primary">
-                  Chunked 1 GB Sharing
+                  Up to 5 GB Direct &amp; E2EE Sharing
                 </h2>
                 <p className="text-sm text-ink-muted mt-1">
-                  Monitor live upload &amp; download throughput (MB/s), ETA, and QR delivery.
+                  Monitor live throughput (MB/s), ETA, AES-256 E2EE, and zero-VPS-load direct large file delivery.
                 </p>
               </div>
               <Link
@@ -373,20 +374,23 @@ const Home = () => {
               <MonitorUp className="w-4 h-4" /> P2P WebRTC Screen Share
             </div>
             <h2 className="text-2xl sm:text-3xl font-display font-bold text-ink-primary">
-              Present Live &amp; Annotate Right Over Your Screen
+              Present Live, Talk in Room &amp; Record Up to 60 Min
             </h2>
             <p className="text-sm sm:text-base text-ink-muted leading-relaxed max-w-2xl">
-              Share any window or tab directly peer-to-peer with a 6-digit code—and highlight key areas with colored pencils, markers, arrows, laser pointer, or live text notes.
+              Share any window or tab P2P with a 6-digit code, speak together with host-moderated mic controls, annotate live over the stream, and save 45–60 minute recordings straight to your device for free.
             </p>
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-rose-500/12 text-rose-500">
-                <Pencil className="w-3.5 h-3.5" /> Color Pencils
+                <Video className="w-3.5 h-3.5" /> 60m Recording
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+                <Mic className="w-3.5 h-3.5" /> Host-Moderated Voice
               </span>
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-amber-500/12 text-amber-600 dark:text-amber-400">
-                <Highlighter className="w-3.5 h-3.5" /> Highlighter
+                <Pencil className="w-3.5 h-3.5" /> Paint &amp; Highlighter
               </span>
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-brand-primary/12 text-brand-primary">
-                <Type className="w-3.5 h-3.5" /> Write Text
+                <Type className="w-3.5 h-3.5" /> Laser &amp; Text
               </span>
               <Link
                 to="/screen"

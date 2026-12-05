@@ -26,6 +26,7 @@ import {
   Share2,
   Users,
   Monitor,
+  Cloud,
 } from 'lucide-react';
 import { adminApi, getAdminToken, setAdminToken } from '../utils/api';
 import { formatBytes } from '../utils/format';
@@ -558,6 +559,86 @@ const AdminPanel = () => {
                 })}
               </div>
             </div>
+
+            {/* Cloudflare R2 $0.00 Free-Tier Guardrail Meter */}
+            {storage?.r2 && (
+              <div className="glass-card p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-brand-primary/12 border border-brand-primary/25 text-brand-primary flex items-center justify-center flex-shrink-0">
+                    <Cloud className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-display font-bold text-sm text-ink-primary">
+                        Cloudflare R2 Direct Storage ($0/mo Guard)
+                      </h3>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase ${
+                          storage.r2.enabled
+                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                            : 'bg-surface-muted text-ink-muted'
+                        }`}
+                      >
+                        {storage.r2.enabled ? 'Active' : 'Disabled'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-ink-muted mt-0.5">
+                      Zero-egress direct multipart storage (&gt; 1 GB uploads) capped cleanly under Cloudflare&apos;s free tier.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:w-[430px]">
+                  <div className="p-3 rounded-xl bg-surface-muted/60 border border-glass-border space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] font-mono">
+                      <span className="text-ink-muted">Active R2 Ceiling</span>
+                      <span className="text-ink-primary font-semibold">
+                        {formatBytes(storage.r2.active_bytes || 0, 2)} /{' '}
+                        {formatBytes(storage.r2.max_active_bytes || 0, 1)}
+                      </span>
+                    </div>
+                    <div className="w-full h-1.5 rounded-full bg-glass-black overflow-hidden">
+                      <div
+                        className="h-full bg-brand-primary transition-all"
+                        style={{
+                          width: `${Math.min(
+                            100,
+                            storage.r2.max_active_bytes
+                              ? ((storage.r2.active_bytes || 0) / storage.r2.max_active_bytes) * 100
+                              : 0
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-surface-muted/60 border border-glass-border space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] font-mono">
+                      <span className="text-ink-muted">Monthly Class A Ops</span>
+                      <span className="text-ink-primary font-semibold">
+                        {(storage.r2.monthly_class_a_ops || 0).toLocaleString()} /{' '}
+                        {(storage.r2.max_monthly_class_a_ops || 0).toLocaleString()}
+                      </span>
+                    </div>
+                    <div className="w-full h-1.5 rounded-full bg-glass-black overflow-hidden">
+                      <div
+                        className="h-full bg-emerald-500 transition-all"
+                        style={{
+                          width: `${Math.min(
+                            100,
+                            storage.r2.max_monthly_class_a_ops
+                              ? ((storage.r2.monthly_class_a_ops || 0) /
+                                  storage.r2.max_monthly_class_a_ops) *
+                                100
+                              : 0
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Traffic KPI Row */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">

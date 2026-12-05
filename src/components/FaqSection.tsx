@@ -12,7 +12,7 @@ const FAQS: FaqItem[] = [
   {
     question: 'What is DropNote (dropnote.tech) and who developed it?',
     answer:
-      'DropNote (dropnote.tech) is an instant, zero-account ephemeral workspace developed by Devil-008 (https://github.com/Devil-008). It combines four real-time tools: 1 GB ephemeral file sharing with 6-digit codes & QR codes, WebSocket collaborative notepads, an instant collaborative whiteboard with PNG/SVG export, and P2P WebRTC screen sharing with live annotations.',
+      'DropNote (dropnote.tech) is an instant, zero-account ephemeral workspace developed by Devil-008 (https://github.com/Devil-008). It combines four real-time tools: up to 5 GB ephemeral file sharing with optional AES-256 E2EE & QR codes, WebSocket collaborative notepads, an instant collaborative whiteboard with PNG/SVG export, and P2P WebRTC screen sharing with interactive voice, host moderation, annotations, and 60-minute browser recording.',
   },
   {
     question: 'How long do shared files remain available?',
@@ -22,7 +22,7 @@ const FAQS: FaqItem[] = [
   {
     question: 'What is the maximum file size I can upload?',
     answer:
-      'You can upload documents, archives, videos, or media up to 1 GB per transfer (single or multi-file bundles). Large files are automatically split into 5 MB chunks with live upload speed, progress ring, and ETA tracking.',
+      'You can upload files up to 1 GB via 5 MB chunks directly to the ephemeral vault—and files over 1 GB up to 5 GB seamlessly stream straight to presigned Cloudflare R2 multipart storage (with optional client-side AES-256 E2EE) so the server stays fast and auto-purges immediately after download or expiration.',
   },
   {
     question: 'Do I need to create an account or sign in?',
@@ -45,9 +45,9 @@ const FAQS: FaqItem[] = [
       'Open a 6-digit Whiteboard room (optionally locked with a passcode) to draw freehand strokes, shapes, arrows, editable sticky notes, and text boxes in real time with live collaborator cursors. Boards persist across refreshes while open, recover seamlessly from brief network drops, expire automatically 30 minutes after everyone leaves, and export to PNG or SVG in one click.',
   },
   {
-    question: 'How does P2P Screen Sharing & Live Paint Annotation work?',
+    question: 'How does P2P Screen Sharing, Voice & 60-Min Recording work?',
     answer:
-      'DropNote Screen Share connects presenters and viewers directly via WebRTC peer-to-peer streams using a 6-digit room code or direct URL—putting zero video load on the server. Presenters (and permitted viewers) can draw freehand, highlight, place arrows, use a laser pointer, or write text annotations directly over the live screen.',
+      'DropNote Screen Share connects presenters and viewers directly via WebRTC peer-to-peer streams using a 6-digit room code or direct URL—putting zero video load on the server. Participants can talk using built-in WebRTC room voice (with host Mute, Allow Unmute, and Mute All moderation), annotate live over the screen, and record 45–60 minute sessions 100% locally in the browser.',
   },
   {
     question: 'Are uploaded files scanned for security?',

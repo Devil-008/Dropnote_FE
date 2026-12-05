@@ -79,6 +79,33 @@ export const fileApi = {
         },
       }
     ),
+
+  getR2Config: () => api.get('/files/r2/config'),
+
+  initR2Upload: (data: { name: string; size: number; mime?: string; is_e2ee?: boolean }) =>
+    api.post('/files/r2/init', data),
+
+  signR2Parts: (data: { object_key: string; upload_id: string; part_numbers: number[] }) =>
+    api.post('/files/r2/sign-parts', data),
+
+  completeR2Upload: (data: {
+    object_key: string;
+    upload_id: string;
+    parts: { part_number: number; etag: string }[];
+    name: string;
+    size: number;
+    mime?: string;
+    password?: string;
+    expires_in?: number;
+    max_downloads?: number;
+    is_e2ee?: boolean;
+  }) => api.post('/files/r2/complete', data),
+
+  abortR2Upload: (data: { object_key: string; upload_id: string }) =>
+    api.post('/files/r2/abort', data),
+
+  requestR2DownloadUrl: (token: string, password?: string) =>
+    api.post(`/files/download/${token}`, { password }),
 };
 
 export const noteApi = {

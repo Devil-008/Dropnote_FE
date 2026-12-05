@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
+import axios from 'axios';
 import { motion } from 'framer-motion';
 import {
   Download,
@@ -117,6 +118,88 @@ const FilePreview = () => {
       };
 
       try {
+        if (info.storage_provider === 'r2') {
+          const r2Res = await fileApi.requestR2DownloadUrl(token, password);
+          const { download_url, file_name, size } = r2Res.data || {};
+          if (!download_url) {
+            throw new Error('Could not generate cloud download link.');
+          }
+
+          if (info.is_e2ee && importedKey) {
+            const encryptedFetch = await axios.get(download_url, {
+              responseType: 'arraybuffer',
+              onDownloadProgress: (progressEvent) => {
+                const loaded = progressEvent.loaded;
+                const expectedTotal = progressEvent.total || size || info.size || 0;
+                const pct =
+                  expectedTotal > 0 ? Math.min(99, Math.round((loaded / expectedTotal) * 100)) : 0;
+                setDlBytes(loaded);
+                setDlProgress(pct);
+                const tNow = performance.now();
+                const st = dlSpeedRef.current;
+                const dtMs = tNow - st.lastTime;
+                if (dtMs >= 150) {
+                  const dBytes = Math.max(0, loaded - st.lastBytes);
+                  const instant = (dBytes / dtMs) * 1000;
+                  const smoothed = st.emaSpeed > 0 ? st.emaSpeed * 0.65 + instant * 0.35 : instant;
+                  st.lastTime = tNow;
+                  st.lastBytes = loaded;
+                  st.emaSpeed = smoothed;
+                  const elapsedSec = Math.max(0.1, (tNow - st.startTime) / 1000);
+                  const eff = smoothed > 0 ? smoothed : loaded / elapsedSec;
+                  setDlSpeed(eff);
+                  if (expectedTotal > 0 && eff > 0) {
+                    setDlEta(Math.max(0, expectedTotal - loaded) / eff);
+                  }
+                }
+              },
+            });
+
+            setDlProgress(100);
+            setDlEta(0);
+            setDecrypting(true);
+            const plainBytes = await decryptFileBuffer(encryptedFetch.data, importedKey);
+            const safeCopy = new Uint8Array(plainBytes.length);
+            safeCopy.set(plainBytes);
+            const outBlob = new Blob([safeCopy]);
+            setDecrypting(false);
+
+            const blobUrl = window.URL.createObjectURL(outBlob);
+            const link = document.createElement('a');
+            link.href = blobUrl;
+            link.setAttribute('download', file_name || info.name);
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.URL.revokeObjectURL(blobUrl);
+          } else {
+            // Direct streaming download from Cloudflare R2 via browser download manager (0 MB JS RAM)
+            setDlProgress(100);
+            setDlBytes(size || info.size || 0);
+            setDlEta(0);
+            const link = document.createElement('a');
+            link.href = download_url;
+            link.setAttribute('download', file_name || info.name);
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+          }
+
+          playSuccessChime();
+          const targetName = file_name || info.name;
+          setSuccessDetails({
+            fileName: targetName,
+            fileSize: size || info.size || 0,
+            speedBps: dlSpeedRef.current.emaSpeed || 0,
+            token,
+            completedAt: new Date(),
+            isBundle: false,
+            isBundleItem: false,
+          });
+          showToast(`Downloading ${targetName} directly from Cloudflare R2!`);
+          return;
+        }
+
         const res = await fileApi.downloadFile(
           token,
           password,

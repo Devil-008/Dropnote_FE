@@ -13,9 +13,9 @@ interface RouteMeta {
 function getRouteMeta(pathname: string): RouteMeta {
   if (pathname === '/') {
     return {
-      title: 'DropNote | Ephemeral File Sharing, Live Notes, Whiteboard & Screen Share',
+      title: 'DropNote | Ephemeral File Sharing (Up to 5 GB), Live Notes, Whiteboard & Screen Share',
       description:
-        'DropNote (dropnote.tech) is an account-free ephemeral workspace built by Devil-008. Share files up to 1 GB with optional AES-256 E2EE & 6-digit codes, edit live collaborative notepads, draw on whiteboards with PNG/SVG export, or stream P2P WebRTC screen shares.',
+        'DropNote (dropnote.tech) is an account-free ephemeral workspace built by Devil-008. Share files up to 5 GB with optional AES-256 E2EE & 6-digit codes, edit live notepads, draw on whiteboards, or stream P2P screen shares with room voice & 60-min browser recording.',
       robots: 'index, follow',
       canonicalPath: '/',
     };
@@ -23,9 +23,9 @@ function getRouteMeta(pathname: string): RouteMeta {
 
   if (pathname === '/share') {
     return {
-      title: 'Encrypted File Sharing (Up to 1 GB) | DropNote',
+      title: 'Encrypted Large File Sharing (Up to 5 GB) | DropNote',
       description:
-        'Upload single or multiple files up to 1 GB with optional client-side AES-256-GCM end-to-end encryption, live transfer speed & ETA, QR code, delivery alerts, and automatic 10-minute expiration.',
+        'Upload files up to 5 GB via zero-server-load direct cloud transfer or 5 MB chunked upload with optional client-side AES-256-GCM E2EE, live speed & ETA, QR code, and automatic 10-minute expiration.',
       robots: 'index, follow',
       canonicalPath: '/share',
     };
@@ -62,9 +62,9 @@ function getRouteMeta(pathname: string): RouteMeta {
 
   if (pathname === '/screen') {
     return {
-      title: 'Live P2P Screen Share & Paint Annotations | DropNote',
+      title: 'Live P2P Screen Share, Room Voice & 60m Recording | DropNote',
       description:
-        'Share your screen peer-to-peer with a 6-digit code or direct URL and draw, highlight, or write text live over your screen with zero server video load.',
+        'Share your screen peer-to-peer with a 6-digit code, collaborate with host-moderated room voice & paint annotations, and record up to 60 minutes free directly in your browser.',
       robots: 'index, follow',
       canonicalPath: '/screen',
     };
