@@ -27,7 +27,6 @@ import {
   Shield,
 } from 'lucide-react';
 import axios from 'axios';
-import QRCode from 'qrcode';
 import { fileApi, API_BASE_URL } from '../utils/api';
 import { formatBytes, formatCountdown, formatEta, formatSpeed } from '../utils/format';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
@@ -36,6 +35,7 @@ import { useToastStore } from '../components/Toast';
 import { useConfirmModalStore } from '../store/useConfirmModalStore';
 import { SplitFlapText } from '../components/SplitFlapText';
 import { SixDigitCodeInput } from '../components/SixDigitCodeInput';
+import { QrShareCard } from '../components/QrShareCard';
 import { playSuccessChime, unlockAudio } from '../utils/sound';
 import {
   createBaseIv,
@@ -69,7 +69,6 @@ const FileUpload = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [e2eeEnabled, setE2eeEnabled] = useState(false);
-  const [localQrDataUrl, setLocalQrDataUrl] = useState('');
   const [uploadStatus, setUploadStatus] = useState<'idle' | 'uploading' | 'success' | 'error'>('idle');
 
   // Real-time transfer telemetry across all queued files
@@ -343,7 +342,6 @@ const FileUpload = () => {
     setTransferSpeed(0);
     setEtaSeconds(null);
     setIsBundling(false);
-    setLocalQrDataUrl('');
     setErrorMessage('');
 
     const now = performance.now();
@@ -549,18 +547,6 @@ const FileUpload = () => {
       const shareUrl = cryptoBundle
         ? `${window.location.origin}/s/${token}#key=${cryptoBundle.keyString}`
         : `${window.location.origin}/share?code=${token}`;
-
-      if (cryptoBundle) {
-        try {
-          const qrUrl = await QRCode.toDataURL(shareUrl, {
-            width: 240,
-            margin: 2,
-          });
-          setLocalQrDataUrl(qrUrl);
-        } catch {
-          setLocalQrDataUrl('');
-        }
-      }
 
       const serverExpiresAt = finalizeData.expires_at;
       const expiresAtUTC = serverExpiresAt.endsWith('Z') ? serverExpiresAt : `${serverExpiresAt}Z`;
@@ -1122,7 +1108,6 @@ const FileUpload = () => {
                           setTransferSpeed(0);
                           setEtaSeconds(null);
                           setShareResult(null);
-                          setLocalQrDataUrl('');
                           setDeliveredInfo(null);
                           setPartialDownloads(0);
                           setTimeLeft(null);
@@ -1214,33 +1199,16 @@ const FileUpload = () => {
                         </button>
                       </div>
 
-                      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-5 rounded-3xl bg-surface-muted/45 border border-glass-border">
-                        <div className="text-center sm:text-left">
-                          <h4 className="font-display font-bold text-ink-primary mb-1 flex items-center justify-center sm:justify-start gap-2">
-                            <ShieldCheck className="w-5 h-5 text-emerald-500" />
-                            {shareResult.isE2ee ? 'Zero-Knowledge E2EE Active' : 'Security Verified'}
-                          </h4>
-                          <p className="text-sm text-ink-muted">
-                            {shareResult.isE2ee
-                              ? 'This QR code includes the client decryption key locally—the server never saw it.'
-                              : 'Scan the QR code from another device to download all shared files.'}
-                          </p>
-                        </div>
-                        <div className="bg-white p-2.5 rounded-2xl flex-shrink-0 shadow-sm border border-slate-200">
-                          <img
-                            src={
-                              shareResult.isE2ee && localQrDataUrl
-                                ? localQrDataUrl
-                                : `${API_BASE_URL}/files/qrcodes/${shareResult.token}.png`
-                            }
-                            alt="QR Code"
-                            className="w-24 h-24 object-contain"
-                            onError={(e) => {
-                              (e.target as HTMLImageElement).style.display = 'none';
-                            }}
-                          />
-                        </div>
-                      </div>
+                      <QrShareCard
+                        value={shareResult.isE2ee ? shareResult.url : undefined}
+                        fallbackSrc={`${API_BASE_URL}/files/qrcodes/${shareResult.token}.png`}
+                        title={shareResult.isE2ee ? 'Zero-Knowledge E2EE Active' : 'Security Verified'}
+                        description={
+                          shareResult.isE2ee
+                            ? 'This QR code includes the client decryption key locally—the server never saw it.'
+                            : 'Scan the QR code from another device to download all shared files.'
+                        }
+                      />
 
                       {shareResult.isE2ee && shareResult.e2eeKey && (
                         <div className="p-4 rounded-2xl bg-emerald-500/8 border border-emerald-500/25 space-y-2">
@@ -1276,7 +1244,6 @@ const FileUpload = () => {
                         setTransferSpeed(0);
                         setEtaSeconds(null);
                         setShareResult(null);
-                        setLocalQrDataUrl('');
                         setDeliveredInfo(null);
                         setPartialDownloads(0);
                         setTimeLeft(null);

@@ -13,6 +13,7 @@ import {
   FileText,
   PenTool,
   MonitorUp,
+  Smartphone,
 } from 'lucide-react';
 import { THEMES, useThemeStore } from '../store/useThemeStore';
 import {
@@ -26,6 +27,7 @@ const NAV_ITEMS = [
   { label: 'Live Notes', path: '/notes', icon: FileText },
   { label: 'Whiteboard', path: '/board', icon: PenTool },
   { label: 'Screen Share', path: '/screen', icon: MonitorUp },
+  { label: 'Remote PC', path: '/remote', icon: Smartphone },
 
 ];
 

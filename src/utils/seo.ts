@@ -92,6 +92,27 @@ function getRouteMeta(pathname: string): RouteMeta {
     };
   }
 
+  if (pathname === '/remote') {
+    return {
+      title: 'QR Remote Desktop Control (Zero-VPS P2P) | DropNote',
+      description:
+        'Scan a zero-knowledge QR code from your phone or tablet to view and control your laptop or PC in real time with smooth mouse movement, scroll, left/right clicks, and explicit permission popups.',
+      keywords:
+        'QR remote desktop, control PC from phone, WebRTC P2P remote control, zero VPS remote desktop, mobile trackpad for PC',
+      robots: 'index, follow',
+      canonicalPath: '/remote',
+    };
+  }
+
+  if (pathname.startsWith('/remote/')) {
+    return {
+      title: 'Remote Desktop Controller | DropNote',
+      description: 'Connect and control a remote desktop session peer-to-peer on DropNote.',
+      robots: 'noindex, nofollow',
+      canonicalPath: pathname,
+    };
+  }
+
   if (pathname.startsWith('/s/')) {
     return {
       title: 'Shared File Download | DropNote',

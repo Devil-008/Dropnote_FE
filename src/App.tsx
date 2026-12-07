@@ -18,6 +18,7 @@ const Notepad = lazy(() => import('./features/Notepad'));
 const BoardLobby = lazy(() => import('./features/BoardLobby'));
 const Whiteboard = lazy(() => import('./features/Whiteboard'));
 const ScreenShare = lazy(() => import('./features/ScreenShare'));
+const RemoteControl = lazy(() => import('./features/RemoteControl'));
 const AdminPanel = lazy(() => import('./features/AdminPanel'));
 
 const PageLoader = () => (
@@ -70,6 +71,8 @@ const App = () => {
               <Route path="/board/:token" element={<Whiteboard />} />
               <Route path="/screen" element={<ScreenShare />} />
               <Route path="/screen/:token" element={<ScreenShare />} />
+              <Route path="/remote" element={<RemoteControl />} />
+              <Route path="/remote/:token" element={<RemoteControl />} />
               <Route path="/admin" element={<AdminPanel />} />
             </Routes>
           </Suspense>

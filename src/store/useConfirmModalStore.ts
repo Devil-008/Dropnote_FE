@@ -41,6 +41,9 @@ export function getWorkspaceLabel(pathname: string): string | null {
   if (pathname.startsWith('/screen')) {
     return 'Screen Share';
   }
+  if (pathname.startsWith('/remote')) {
+    return 'Remote PC';
+  }
   return null;
 }
 
