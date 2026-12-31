@@ -1,15 +1,34 @@
+export type BoardShapeTool =
+  | 'rect'
+  | 'roundRect'
+  | 'circle'
+  | 'triangle'
+  | 'rightTriangle'
+  | 'diamond'
+  | 'pentagon'
+  | 'hexagon'
+  | 'parallelogram'
+  | 'trapezoid'
+  | 'star'
+  | 'heart'
+  | 'plus'
+  | 'cloud'
+  | 'callout'
+  | 'blockArrowRight';
+
 export type BoardTool =
   | 'select'
   | 'pan'
   | 'pencil'
   | 'arrow'
+  | 'doubleArrow'
   | 'line'
-  | 'rect'
-  | 'circle'
-  | 'diamond'
   | 'sticky'
   | 'text'
-  | 'eraser';
+  | 'eraser'
+  | BoardShapeTool;
+
+export type BoardFontFamily = 'sans' | 'serif' | 'mono' | 'hand';
 
 export interface BoardPoint {
   x: number;
@@ -18,8 +37,9 @@ export interface BoardPoint {
 
 export interface BoardElement {
   id: string;
-  type: 'pencil' | 'arrow' | 'line' | 'rect' | 'circle' | 'diamond' | 'sticky' | 'text';
+  type: Exclude<BoardTool, 'select' | 'pan' | 'eraser'>;
   color: string;
+  fillColor?: string;
   strokeWidth: number;
   points?: BoardPoint[];
   x?: number;
@@ -32,6 +52,113 @@ export interface BoardElement {
   y2?: number;
   text?: string;
   fontSize?: number;
+  fontWeight?: 'normal' | 'bold';
+  fontStyle?: 'normal' | 'italic';
+  textDecoration?: 'none' | 'underline';
+  fontFamily?: BoardFontFamily;
+}
+
+export function getFontFamilyCss(family?: BoardFontFamily): string {
+  switch (family) {
+    case 'serif':
+      return 'Georgia, Cambria, "Times New Roman", serif';
+    case 'mono':
+      return '"JetBrains Mono", "Fira Code", monospace';
+    case 'hand':
+      return '"Segoe Script", "Comic Sans MS", cursive';
+    case 'sans':
+    default:
+      return '"Plus Jakarta Sans", Inter, system-ui, sans-serif';
+  }
+}
+
+export const LINE_TOOLS: ReadonlyArray<BoardElement['type']> = ['line', 'arrow', 'doubleArrow'];
+
+export function isLineElement(type: BoardTool): boolean {
+  return type === 'line' || type === 'arrow' || type === 'doubleArrow';
+}
+
+export function getShapeSvgPath(
+  type: BoardShapeTool,
+  x: number,
+  y: number,
+  w: number,
+  h: number
+): string {
+  const f = (n: number) => n.toFixed(1);
+  switch (type) {
+    case 'rect':
+      return `M ${f(x)} ${f(y)} H ${f(x + w)} V ${f(y + h)} H ${f(x)} Z`;
+    case 'roundRect': {
+      const r = Math.min(20, w * 0.18, h * 0.18);
+      return `M ${f(x + r)} ${f(y)} H ${f(x + w - r)} Q ${f(x + w)} ${f(y)} ${f(x + w)} ${f(y + r)} V ${f(y + h - r)} Q ${f(x + w)} ${f(y + h)} ${f(x + w - r)} ${f(y + h)} H ${f(x + r)} Q ${f(x)} ${f(y + h)} ${f(x)} ${f(y + h - r)} V ${f(y + r)} Q ${f(x)} ${f(y)} ${f(x + r)} ${f(y)} Z`;
+    }
+    case 'circle': {
+      const cx = x + w / 2;
+      const cy = y + h / 2;
+      const rx = Math.max(0.5, w / 2);
+      const ry = Math.max(0.5, h / 2);
+      return `M ${f(cx - rx)} ${f(cy)} A ${f(rx)} ${f(ry)} 0 1 0 ${f(cx + rx)} ${f(cy)} A ${f(rx)} ${f(ry)} 0 1 0 ${f(cx - rx)} ${f(cy)} Z`;
+    }
+    case 'triangle':
+      return `M ${f(x + w / 2)} ${f(y)} L ${f(x + w)} ${f(y + h)} L ${f(x)} ${f(y + h)} Z`;
+    case 'rightTriangle':
+      return `M ${f(x)} ${f(y)} L ${f(x + w)} ${f(y + h)} L ${f(x)} ${f(y + h)} Z`;
+    case 'diamond':
+      return `M ${f(x + w / 2)} ${f(y)} L ${f(x + w)} ${f(y + h / 2)} L ${f(x + w / 2)} ${f(y + h)} L ${f(x)} ${f(y + h / 2)} Z`;
+    case 'pentagon':
+      return `M ${f(x + w * 0.5)} ${f(y)} L ${f(x + w)} ${f(y + h * 0.38)} L ${f(x + w * 0.81)} ${f(y + h)} L ${f(x + w * 0.19)} ${f(y + h)} L ${f(x)} ${f(y + h * 0.38)} Z`;
+    case 'hexagon':
+      return `M ${f(x + w * 0.25)} ${f(y)} L ${f(x + w * 0.75)} ${f(y)} L ${f(x + w)} ${f(y + h * 0.5)} L ${f(x + w * 0.75)} ${f(y + h)} L ${f(x + w * 0.25)} ${f(y + h)} L ${f(x)} ${f(y + h * 0.5)} Z`;
+    case 'parallelogram':
+      return `M ${f(x + w * 0.2)} ${f(y)} L ${f(x + w)} ${f(y)} L ${f(x + w * 0.8)} ${f(y + h)} L ${f(x)} ${f(y + h)} Z`;
+    case 'trapezoid':
+      return `M ${f(x + w * 0.2)} ${f(y)} L ${f(x + w * 0.8)} ${f(y)} L ${f(x + w)} ${f(y + h)} L ${f(x)} ${f(y + h)} Z`;
+    case 'star': {
+      const cx = x + w / 2;
+      const cy = y + h / 2;
+      const rx = w / 2;
+      const ry = h / 2;
+      const irx = rx * 0.4;
+      const iry = ry * 0.4;
+      const pts: string[] = [];
+      for (let i = 0; i < 10; i++) {
+        const angle = -Math.PI / 2 + (i * Math.PI) / 5;
+        const rX = i % 2 === 0 ? rx : irx;
+        const rY = i % 2 === 0 ? ry : iry;
+        pts.push(`${i === 0 ? 'M' : 'L'} ${f(cx + rX * Math.cos(angle))} ${f(cy + rY * Math.sin(angle))}`);
+      }
+      return `${pts.join(' ')} Z`;
+    }
+    case 'plus': {
+      const x1 = x + w * 0.33;
+      const x2 = x + w * 0.67;
+      const y1 = y + h * 0.33;
+      const y2 = y + h * 0.67;
+      return `M ${f(x1)} ${f(y)} H ${f(x2)} V ${f(y1)} H ${f(x + w)} V ${f(y2)} H ${f(x2)} V ${f(y + h)} H ${f(x1)} V ${f(y2)} H ${f(x)} V ${f(y1)} H ${f(x1)} Z`;
+    }
+    case 'blockArrowRight': {
+      const headX = x + w * 0.6;
+      const yTop = y + h * 0.25;
+      const yBot = y + h * 0.75;
+      return `M ${f(x)} ${f(yTop)} H ${f(headX)} V ${f(y)} L ${f(x + w)} ${f(y + h * 0.5)} L ${f(headX)} ${f(y + h)} V ${f(yBot)} H ${f(x)} Z`;
+    }
+    case 'callout': {
+      const bodyH = h * 0.78;
+      const r = Math.min(14, w * 0.14, bodyH * 0.2);
+      return `M ${f(x + r)} ${f(y)} H ${f(x + w - r)} Q ${f(x + w)} ${f(y)} ${f(x + w)} ${f(y + r)} V ${f(y + bodyH - r)} Q ${f(x + w)} ${f(y + bodyH)} ${f(x + w - r)} ${f(y + bodyH)} H ${f(x + w * 0.38)} L ${f(x + w * 0.18)} ${f(y + h)} L ${f(x + w * 0.22)} ${f(y + bodyH)} H ${f(x + r)} Q ${f(x)} ${f(y + bodyH)} ${f(x)} ${f(y + bodyH - r)} V ${f(y + r)} Q ${f(x)} ${f(y)} ${f(x + r)} ${f(y)} Z`;
+    }
+    case 'heart': {
+      const sx = (v: number) => f(x + v * w);
+      const sy = (v: number) => f(y + v * h);
+      return `M ${sx(0.5)} ${sy(0.92)} C ${sx(0.18)} ${sy(0.7)} ${sx(0.02)} ${sy(0.46)} ${sx(0.02)} ${sy(0.28)} C ${sx(0.02)} ${sy(0.1)} ${sx(0.16)} ${sy(0.02)} ${sx(0.31)} ${sy(0.02)} C ${sx(0.41)} ${sy(0.02)} ${sx(0.47)} ${sy(0.09)} ${sx(0.5)} ${sy(0.16)} C ${sx(0.53)} ${sy(0.09)} ${sx(0.59)} ${sy(0.02)} ${sx(0.69)} ${sy(0.02)} C ${sx(0.84)} ${sy(0.02)} ${sx(0.98)} ${sy(0.1)} ${sx(0.98)} ${sy(0.28)} C ${sx(0.98)} ${sy(0.46)} ${sx(0.82)} ${sy(0.7)} ${sx(0.5)} ${sy(0.92)} Z`;
+    }
+    case 'cloud': {
+      const sx = (v: number) => f(x + v * w);
+      const sy = (v: number) => f(y + v * h);
+      return `M ${sx(0.25)} ${sy(0.82)} H ${sx(0.78)} C ${sx(0.91)} ${sy(0.82)} ${sx(0.98)} ${sy(0.71)} ${sx(0.98)} ${sy(0.58)} C ${sx(0.98)} ${sy(0.46)} ${sx(0.9)} ${sy(0.37)} ${sx(0.79)} ${sy(0.36)} C ${sx(0.76)} ${sy(0.18)} ${sx(0.61)} ${sy(0.06)} ${sx(0.44)} ${sy(0.08)} C ${sx(0.3)} ${sy(0.09)} ${sx(0.2)} ${sy(0.2)} ${sx(0.18)} ${sy(0.34)} C ${sx(0.07)} ${sy(0.37)} ${sx(0.02)} ${sy(0.48)} ${sx(0.02)} ${sy(0.59)} C ${sx(0.02)} ${sy(0.72)} ${sx(0.12)} ${sy(0.82)} ${sx(0.25)} ${sy(0.82)} Z`;
+    }
+  }
 }
 
 export function buildSmoothPath(points: BoardPoint[]): string {
@@ -71,7 +198,7 @@ export function getElementBounds(el: BoardElement): { x: number; y: number; widt
     };
   }
 
-  if (el.type === 'line' || el.type === 'arrow') {
+  if (isLineElement(el.type)) {
     const x1 = el.x1 ?? 0;
     const y1 = el.y1 ?? 0;
     const x2 = el.x2 ?? 0;
@@ -175,6 +302,7 @@ export function buildBoardSvgString(elements: BoardElement[], backgroundColor = 
   for (const el of elements) {
     const sw = el.strokeWidth || 3;
     const color = escapeXml(el.color || '#6366f1');
+    const fillColor = el.fillColor && el.fillColor !== 'transparent' ? escapeXml(el.fillColor) : 'none';
 
     if (el.type === 'pencil' && el.points && el.points.length > 0) {
       const d = buildSmoothPath(el.points);
@@ -185,7 +313,7 @@ export function buildBoardSvgString(elements: BoardElement[], backgroundColor = 
       bodyParts.push(
         `<line x1="${el.x1 ?? 0}" y1="${el.y1 ?? 0}" x2="${el.x2 ?? 0}" y2="${el.y2 ?? 0}" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" />`
       );
-    } else if (el.type === 'arrow') {
+    } else if (el.type === 'arrow' || el.type === 'doubleArrow') {
       const x1 = el.x1 ?? 0;
       const y1 = el.y1 ?? 0;
       const x2 = el.x2 ?? 0;
@@ -196,37 +324,28 @@ export function buildBoardSvgString(elements: BoardElement[], backgroundColor = 
       const p1y = y2 - head * Math.sin(angle - Math.PI / 6);
       const p2x = x2 - head * Math.cos(angle + Math.PI / 6);
       const p2y = y2 - head * Math.sin(angle + Math.PI / 6);
-      bodyParts.push(
+      let arrowSvg =
         `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" />` +
-          `<polygon points="${x2},${y2} ${p1x.toFixed(1)},${p1y.toFixed(1)} ${p2x.toFixed(1)},${p2y.toFixed(1)}" fill="${color}" />`
-      );
-    } else if (el.type === 'rect') {
-      bodyParts.push(
-        `<rect x="${el.x ?? 0}" y="${el.y ?? 0}" width="${el.width ?? 100}" height="${el.height ?? 80}" rx="10" fill="none" stroke="${color}" stroke-width="${sw}" />`
-      );
-    } else if (el.type === 'circle') {
-      const w = el.width ?? 100;
-      const h = el.height ?? 100;
-      const cx = (el.x ?? 0) + w / 2;
-      const cy = (el.y ?? 0) + h / 2;
-      bodyParts.push(
-        `<ellipse cx="${cx}" cy="${cy}" rx="${w / 2}" ry="${h / 2}" fill="none" stroke="${color}" stroke-width="${sw}" />`
-      );
-    } else if (el.type === 'diamond') {
-      const x = el.x ?? 0;
-      const y = el.y ?? 0;
-      const w = el.width ?? 120;
-      const h = el.height ?? 90;
-      const pts = `${x + w / 2},${y} ${x + w},${y + h / 2} ${x + w / 2},${y + h} ${x},${y + h / 2}`;
-      bodyParts.push(
-        `<polygon points="${pts}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linejoin="round" />`
-      );
+        `<polygon points="${x2},${y2} ${p1x.toFixed(1)},${p1y.toFixed(1)} ${p2x.toFixed(1)},${p2y.toFixed(1)}" fill="${color}" />`;
+      if (el.type === 'doubleArrow') {
+        const revAngle = angle + Math.PI;
+        const q1x = x1 - head * Math.cos(revAngle - Math.PI / 6);
+        const q1y = y1 - head * Math.sin(revAngle - Math.PI / 6);
+        const q2x = x1 - head * Math.cos(revAngle + Math.PI / 6);
+        const q2y = y1 - head * Math.sin(revAngle + Math.PI / 6);
+        arrowSvg += `<polygon points="${x1},${y1} ${q1x.toFixed(1)},${q1y.toFixed(1)} ${q2x.toFixed(1)},${q2y.toFixed(1)}" fill="${color}" />`;
+      }
+      bodyParts.push(arrowSvg);
     } else if (el.type === 'sticky') {
       const x = el.x ?? 0;
       const y = el.y ?? 0;
       const w = el.width ?? 210;
       const h = el.height ?? 175;
       const fs = el.fontSize || 15;
+      const fw = el.fontWeight || 'bold';
+      const fstyle = el.fontStyle || 'normal';
+      const tdec = el.textDecoration || 'none';
+      const ffamily = escapeXml(getFontFamilyCss(el.fontFamily));
       const lineStep = Math.round(fs * 1.35);
       const charsPerLine = Math.max(10, Math.floor((w - 28) / (fs * 0.58)));
       const lines = wrapTextLines(el.text || '', charsPerLine);
@@ -240,12 +359,16 @@ export function buildBoardSvgString(elements: BoardElement[], backgroundColor = 
         .join('');
       bodyParts.push(
         `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="14" fill="${color}" stroke="rgba(15,23,42,0.12)" stroke-width="1.5" />` +
-          `<text x="${x + 16}" y="${y + 16 + fs}" fill="#0f172a" font-family="Plus Jakarta Sans, Inter, sans-serif" font-size="${fs}" font-weight="600">${tspans}</text>`
+          `<text x="${x + 16}" y="${y + 16 + fs}" fill="#0f172a" font-family="${ffamily}" font-size="${fs}" font-weight="${fw}" font-style="${fstyle}" text-decoration="${tdec}">${tspans}</text>`
       );
     } else if (el.type === 'text') {
       const x = el.x ?? 0;
       const y = el.y ?? 0;
       const fs = el.fontSize || 20;
+      const fw = el.fontWeight || 'bold';
+      const fstyle = el.fontStyle || 'normal';
+      const tdec = el.textDecoration || 'none';
+      const ffamily = escapeXml(getFontFamilyCss(el.fontFamily));
       const lines = (el.text || '').split('\n');
       const tspans = lines
         .map(
@@ -254,7 +377,18 @@ export function buildBoardSvgString(elements: BoardElement[], backgroundColor = 
         )
         .join('');
       bodyParts.push(
-        `<text x="${x}" y="${y + fs}" fill="${color}" font-family="Plus Jakarta Sans, Inter, sans-serif" font-size="${fs}" font-weight="600">${tspans}</text>`
+        `<text x="${x}" y="${y + fs}" fill="${color}" font-family="${ffamily}" font-size="${fs}" font-weight="${fw}" font-style="${fstyle}" text-decoration="${tdec}">${tspans}</text>`
+      );
+    } else {
+      const d = getShapeSvgPath(
+        el.type as BoardShapeTool,
+        el.x ?? 0,
+        el.y ?? 0,
+        el.width ?? 100,
+        el.height ?? 80
+      );
+      bodyParts.push(
+        `<path d="${d}" fill="${fillColor}" stroke="${color}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round" />`
       );
     }
   }

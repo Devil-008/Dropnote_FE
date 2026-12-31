@@ -4,9 +4,13 @@ import { io, Socket } from 'socket.io-client';
 import {
   ArrowLeft,
   ArrowUpRight,
+  Bold,
   Check,
+  ChevronDown,
   Circle,
+  ClipboardPaste,
   Copy,
+  CopyPlus,
   Diamond,
   Download,
   Eraser,
@@ -14,19 +18,25 @@ import {
   EyeOff,
   FileImage,
   Hand,
+  Italic,
   Link2,
   Loader2,
   Lock,
   Minus,
   MousePointer2,
+  PaintBucket,
+  Palette,
+  PenTool,
   Pencil,
   Redo2,
+  Shapes,
   Square,
   StickyNote,
   Sun,
   Moon,
   Trash2,
   Type,
+  Underline,
   Undo2,
   Users,
   X,
@@ -38,12 +48,17 @@ import { useToastStore } from '../components/Toast';
 import { useConfirmModalStore } from '../store/useConfirmModalStore';
 import {
   BoardElement,
+  BoardFontFamily,
   BoardPoint,
+  BoardShapeTool,
   BoardTool,
   buildSmoothPath,
   exportBoardAsPng,
   exportBoardAsSvg,
   getElementBounds,
+  getFontFamilyCss,
+  getShapeSvgPath,
+  isLineElement,
 } from '../utils/boardExport';
 
 const STROKE_COLORS = [
@@ -64,6 +79,92 @@ const STICKY_COLORS = [
   { name: 'Lavender', hex: '#ddd6fe' },
 ];
 
+const EXTRA_SWATCHES = [
+  '#ef4444',
+  '#f97316',
+  '#eab308',
+  '#84cc16',
+  '#22c55e',
+  '#14b8a6',
+  '#06b6d4',
+  '#3b82f6',
+  '#8b5cf6',
+  '#a855f7',
+  '#ec4899',
+  '#f43f5e',
+  '#000000',
+  '#475569',
+  '#94a3b8',
+  '#ffffff',
+];
+
+const WORD_SHAPE_GROUPS: Array<{
+  title: string;
+  items: Array<{ id: BoardTool; label: string }>;
+}> = [
+  {
+    title: 'Basic Shapes',
+    items: [
+      { id: 'rect', label: 'Rectangle' },
+      { id: 'roundRect', label: 'Rounded Rect' },
+      { id: 'circle', label: 'Oval / Circle' },
+      { id: 'triangle', label: 'Triangle' },
+      { id: 'rightTriangle', label: 'Right Triangle' },
+      { id: 'diamond', label: 'Diamond' },
+      { id: 'pentagon', label: 'Pentagon' },
+      { id: 'hexagon', label: 'Hexagon' },
+      { id: 'parallelogram', label: 'Parallelogram' },
+      { id: 'trapezoid', label: 'Trapezoid' },
+    ],
+  },
+  {
+    title: 'Lines & Arrows',
+    items: [
+      { id: 'line', label: 'Line' },
+      { id: 'arrow', label: 'Arrow' },
+      { id: 'doubleArrow', label: 'Double Arrow' },
+      { id: 'blockArrowRight', label: 'Block Arrow' },
+    ],
+  },
+  {
+    title: 'Stars, Callouts & Symbols',
+    items: [
+      { id: 'star', label: '5-Point Star' },
+      { id: 'callout', label: 'Speech Callout' },
+      { id: 'heart', label: 'Heart' },
+      { id: 'plus', label: 'Cross / Plus' },
+      { id: 'cloud', label: 'Cloud' },
+    ],
+  },
+];
+
+const ALL_SHAPE_IDS = new Set<BoardTool>(
+  WORD_SHAPE_GROUPS.flatMap((g) => g.items.map((i) => i.id))
+);
+
+const FONT_DESIGNS: Array<{ id: BoardFontFamily; label: string }> = [
+  { id: 'sans', label: 'Sans' },
+  { id: 'serif', label: 'Serif' },
+  { id: 'mono', label: 'Mono' },
+  { id: 'hand', label: 'Hand' },
+];
+
+function normalizeHex(val: string): string | null {
+  let clean = val.trim().replace(/^#/, '');
+  if (/^[0-9a-fA-F]{3}$/.test(clean)) {
+    clean = clean
+      .split('')
+      .map((c) => c + c)
+      .join('');
+  }
+  if (/^[0-9a-fA-F]{6}$/.test(clean)) {
+    return `#${clean.toLowerCase()}`;
+  }
+  return null;
+}
+
+type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'p1' | 'p2';
+
 const TOOLS: Array<{
   id: BoardTool;
   label: string;
@@ -71,7 +172,7 @@ const TOOLS: Array<{
 }> = [
   { id: 'select', label: 'Select / Move', icon: MousePointer2 },
   { id: 'pan', label: 'Pan Canvas', icon: Hand },
-  { id: 'pencil', label: 'Pencil', icon: Pencil },
+  { id: 'pencil', label: 'Pen / Stylus', icon: Pencil },
   { id: 'arrow', label: 'Arrow', icon: ArrowUpRight },
   { id: 'line', label: 'Line', icon: Minus },
   { id: 'rect', label: 'Rectangle', icon: Square },
@@ -136,7 +237,7 @@ function translateElement(el: BoardElement, dx: number, dy: number): BoardElemen
       points: el.points.map((p) => ({ x: p.x + dx, y: p.y + dy })),
     };
   }
-  if (el.type === 'line' || el.type === 'arrow') {
+  if (isLineElement(el.type)) {
     return {
       ...el,
       x1: (el.x1 ?? 0) + dx,
@@ -149,6 +250,93 @@ function translateElement(el: BoardElement, dx: number, dy: number): BoardElemen
     ...el,
     x: (el.x ?? 0) + dx,
     y: (el.y ?? 0) + dy,
+  };
+}
+
+function resizeElement(
+  origEl: BoardElement,
+  handle: ResizeHandle,
+  origBounds: { x: number; y: number; width: number; height: number },
+  pt: BoardPoint,
+  keepAspect: boolean
+): BoardElement {
+  if (isLineElement(origEl.type)) {
+    if (handle === 'p1') {
+      return { ...origEl, x1: pt.x, y1: pt.y };
+    }
+    return { ...origEl, x2: pt.x, y2: pt.y };
+  }
+
+  const minW = origEl.type === 'sticky' ? 110 : 18;
+  const minH = origEl.type === 'sticky' ? 80 : 18;
+
+  let left = origBounds.x;
+  let top = origBounds.y;
+  let right = origBounds.x + origBounds.width;
+  let bottom = origBounds.y + origBounds.height;
+
+  if (handle.includes('w')) left = Math.min(pt.x, right - minW);
+  if (handle.includes('e')) right = Math.max(pt.x, left + minW);
+  if (handle.includes('n')) top = Math.min(pt.y, bottom - minH);
+  if (handle.includes('s')) bottom = Math.max(pt.y, top + minH);
+
+  let nw = Math.max(minW, right - left);
+  let nh = Math.max(minH, bottom - top);
+
+  if (keepAspect && origBounds.width > 0 && origBounds.height > 0 && handle.length === 2) {
+    const ratio = origBounds.width / origBounds.height;
+    if (nw / nh > ratio) {
+      nw = nh * ratio;
+      if (handle.includes('w')) left = right - nw;
+    } else {
+      nh = nw / ratio;
+      if (handle.includes('n')) top = bottom - nh;
+    }
+  }
+
+  if (origEl.type === 'pencil' && origEl.points && origEl.points.length > 0) {
+    const pad = Math.max(6, origEl.strokeWidth * 2);
+    const innerOrigX = origBounds.x + pad;
+    const innerOrigY = origBounds.y + pad;
+    const innerOrigW = Math.max(1, origBounds.width - pad * 2);
+    const innerOrigH = Math.max(1, origBounds.height - pad * 2);
+    const innerNewX = left + pad;
+    const innerNewY = top + pad;
+    const innerNewW = Math.max(4, nw - pad * 2);
+    const innerNewH = Math.max(4, nh - pad * 2);
+
+    return {
+      ...origEl,
+      points: origEl.points.map((p) => ({
+        x: innerNewX + ((p.x - innerOrigX) / innerOrigW) * innerNewW,
+        y: innerNewY + ((p.y - innerOrigY) / innerOrigH) * innerNewH,
+      })),
+    };
+  }
+
+  if (origEl.type === 'text') {
+    const scaleY = origBounds.height > 0 ? nh / origBounds.height : 1;
+    const baseFs = origEl.fontSize || 20;
+    const nextFs =
+      handle.length === 2
+        ? Math.min(120, Math.max(10, Math.round(baseFs * scaleY)))
+        : baseFs;
+    return {
+      ...origEl,
+      x: Math.round(left),
+      y: Math.round(top),
+      width: Math.round(nw),
+      height: Math.round(nh),
+      fontSize: nextFs,
+    };
+  }
+
+  return {
+    ...origEl,
+    x: Math.round(left),
+    y: Math.round(top),
+    width: Math.round(nw),
+    height: Math.round(nh),
   };
 }
 
@@ -181,10 +369,21 @@ const Whiteboard = () => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const [tool, setTool] = useState<BoardTool>('pencil');
+  const [activeShapeTool, setActiveShapeTool] = useState<BoardTool>('rect');
+  const [shapesMenuOpen, setShapesMenuOpen] = useState<boolean>(false);
+  const [stylusOnlyMode, setStylusOnlyMode] = useState<boolean>(false);
   const [strokeColor, setStrokeColor] = useState<string>('#6366f1');
+  const [fillColor, setFillColor] = useState<string>('transparent');
   const [stickyColor, setStickyColor] = useState<string>('#fef08a');
+  const [colorPopoverOpen, setColorPopoverOpen] = useState<boolean>(false);
+  const [hexInput, setHexInput] = useState<string>('#6366f1');
   const [strokeWidth, setStrokeWidth] = useState<number>(3);
   const [paperDark, setPaperDark] = useState<boolean>(false);
+
+  const [textFontWeight, setTextFontWeight] = useState<'normal' | 'bold'>('bold');
+  const [textFontStyle, setTextFontStyle] = useState<'normal' | 'italic'>('normal');
+  const [textDecoration, setTextDecoration] = useState<'none' | 'underline'>('none');
+  const [textFontFamily, setTextFontFamily] = useState<BoardFontFamily>('sans');
 
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<BoardPoint>({ x: 0, y: 0 });
@@ -207,6 +406,10 @@ const Whiteboard = () => {
     color: string;
     text: string;
     fontSize?: number;
+    fontWeight?: 'normal' | 'bold';
+    fontStyle?: 'normal' | 'italic';
+    textDecoration?: 'none' | 'underline';
+    fontFamily?: BoardFontFamily;
   } | null>(null);
 
   const undoStackRef = useRef<BoardElement[][]>([]);
@@ -223,11 +426,21 @@ const Whiteboard = () => {
 
   const svgRef = useRef<SVGSVGElement | null>(null);
   const stageWrapperRef = useRef<HTMLDivElement | null>(null);
+  const clipboardRef = useRef<{ el: BoardElement; pasteCount: number } | null>(null);
+  const [hasClipboard, setHasClipboard] = useState<boolean>(false);
   const dragModeRef = useRef<
     | { kind: 'none' }
     | { kind: 'pan'; startClient: BoardPoint; startPan: BoardPoint }
     | { kind: 'draw'; startWorld: BoardPoint; draft: BoardElement }
     | { kind: 'move'; id: string; startWorld: BoardPoint; origEl: BoardElement; moved: boolean }
+    | {
+        kind: 'resize';
+        id: string;
+        handle: ResizeHandle;
+        origEl: BoardElement;
+        origBounds: { x: number; y: number; width: number; height: number };
+        moved: boolean;
+      }
     | { kind: 'erase' }
   >({ kind: 'none' });
   const lastCursorEmitRef = useRef<number>(0);
@@ -654,7 +867,53 @@ const Whiteboard = () => {
     return () => clearInterval(id);
   }, []);
 
-  // Keyboard shortcuts (Undo / Redo / Delete / Space-Pan)
+  const handleCopySelected = useCallback(() => {
+    if (!selectedId) return;
+    const found = elementsRef.current.find((el) => el.id === selectedId);
+    if (!found) return;
+    const cloned: BoardElement = {
+      ...found,
+      points: found.points ? found.points.map((p) => ({ ...p })) : undefined,
+    };
+    clipboardRef.current = { el: cloned, pasteCount: 0 };
+    setHasClipboard(true);
+    showToast('Copied! Press Ctrl+V to paste');
+  }, [selectedId, showToast]);
+
+  const handlePasteClipboard = useCallback(() => {
+    const clip = clipboardRef.current;
+    if (!clip) return;
+    clip.pasteCount += 1;
+    const offset = 24 * clip.pasteCount;
+    const cloned: BoardElement = {
+      ...clip.el,
+      id: makeId(clip.el.type),
+      points: clip.el.points ? clip.el.points.map((p) => ({ ...p })) : undefined,
+    };
+    const pasted = translateElement(cloned, offset, offset);
+    const next = [...elementsRef.current, pasted];
+    applyLocalElements(next, { op: 'upsert', element: pasted });
+    setSelectedId(pasted.id);
+    setTool('select');
+  }, [applyLocalElements]);
+
+  const handleDuplicateSelected = useCallback(() => {
+    if (!selectedId) return;
+    const found = elementsRef.current.find((el) => el.id === selectedId);
+    if (!found) return;
+    const cloned: BoardElement = {
+      ...found,
+      id: makeId(found.type),
+      points: found.points ? found.points.map((p) => ({ ...p })) : undefined,
+    };
+    const duplicated = translateElement(cloned, 24, 24);
+    const next = [...elementsRef.current, duplicated];
+    applyLocalElements(next, { op: 'upsert', element: duplicated });
+    setSelectedId(duplicated.id);
+    setTool('select');
+  }, [selectedId, applyLocalElements]);
+
+  // Keyboard shortcuts (Undo / Redo / Copy / Paste / Duplicate / Delete / Space-Pan)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (editingNode || locked) return;
@@ -664,6 +923,17 @@ const Whiteboard = () => {
       if (e.code === 'Space') {
         e.preventDefault();
         setSpacePressed(true);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && selectedId) {
+        e.preventDefault();
+        handleCopySelected();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
+        if (clipboardRef.current) {
+          e.preventDefault();
+          handlePasteClipboard();
+        }
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd' && selectedId) {
+        e.preventDefault();
+        handleDuplicateSelected();
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) handleRedo();
@@ -678,6 +948,8 @@ const Whiteboard = () => {
         applyLocalElements(next, { op: 'delete', ids: [selectedId] });
       } else if (e.key === 'Escape') {
         setSelectedId(null);
+        setShapesMenuOpen(false);
+        setColorPopoverOpen(false);
       }
     };
 
@@ -693,7 +965,17 @@ const Whiteboard = () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [editingNode, locked, selectedId, handleUndo, handleRedo, applyLocalElements]);
+  }, [
+    editingNode,
+    locked,
+    selectedId,
+    handleUndo,
+    handleRedo,
+    handleCopySelected,
+    handlePasteClipboard,
+    handleDuplicateSelected,
+    applyLocalElements,
+  ]);
 
   useEffect(() => {
     if (!editingNode?.id) return;
@@ -719,6 +1001,10 @@ const Whiteboard = () => {
       color: string;
       text: string;
       fontSize?: number;
+      fontWeight?: 'normal' | 'bold';
+      fontStyle?: 'normal' | 'italic';
+      textDecoration?: 'none' | 'underline';
+      fontFamily?: BoardFontFamily;
     }) => {
       editOpenedAtRef.current = Date.now();
       setSelectedId(node.id);
@@ -740,9 +1026,55 @@ const Whiteboard = () => {
         color: el.color,
         text: el.text || '',
         fontSize: el.fontSize || (el.type === 'sticky' ? 15 : 20),
+        fontWeight: el.fontWeight || 'bold',
+        fontStyle: el.fontStyle || 'normal',
+        textDecoration: el.textDecoration || 'none',
+        fontFamily: el.fontFamily || 'sans',
       });
     },
     [openEditorNode]
+  );
+
+  const updateActiveTextStyle = useCallback(
+    (
+      patch: Partial<
+        Pick<BoardElement, 'fontWeight' | 'fontStyle' | 'textDecoration' | 'fontFamily'>
+      >
+    ) => {
+      if (patch.fontWeight !== undefined) setTextFontWeight(patch.fontWeight);
+      if (patch.fontStyle !== undefined) setTextFontStyle(patch.fontStyle);
+      if (patch.textDecoration !== undefined) setTextDecoration(patch.textDecoration);
+      if (patch.fontFamily !== undefined) setTextFontFamily(patch.fontFamily);
+
+      if (editingNode) {
+        setEditingNode((prev) => (prev ? { ...prev, ...patch } : null));
+        return;
+      }
+      if (selectedElement && (selectedElement.type === 'sticky' || selectedElement.type === 'text')) {
+        const updatedEl: BoardElement = { ...selectedElement, ...patch };
+        const next = elementsRef.current.map((e) => (e.id === updatedEl.id ? updatedEl : e));
+        applyLocalElements(next, { op: 'upsert', element: updatedEl });
+      }
+    },
+    [editingNode, selectedElement, applyLocalElements]
+  );
+
+  const updateActiveFillColor = useCallback(
+    (nextFill: string) => {
+      setFillColor(nextFill);
+      if (
+        selectedElement &&
+        selectedElement.type !== 'pencil' &&
+        selectedElement.type !== 'sticky' &&
+        selectedElement.type !== 'text' &&
+        !isLineElement(selectedElement.type)
+      ) {
+        const updatedEl: BoardElement = { ...selectedElement, fillColor: nextFill };
+        const next = elementsRef.current.map((e) => (e.id === updatedEl.id ? updatedEl : e));
+        applyLocalElements(next, { op: 'upsert', element: updatedEl });
+      }
+    },
+    [selectedElement, applyLocalElements]
   );
 
   const updateActiveFontSize = useCallback(
@@ -810,6 +1142,10 @@ const Whiteboard = () => {
       height: editingNode.height,
       text: editingNode.text || (editingNode.type === 'sticky' ? 'Sticky Note' : 'Text'),
       fontSize: editingNode.fontSize || (editingNode.type === 'sticky' ? 15 : 20),
+      fontWeight: editingNode.fontWeight || 'bold',
+      fontStyle: editingNode.fontStyle || 'normal',
+      textDecoration: editingNode.textDecoration || 'none',
+      fontFamily: editingNode.fontFamily || 'sans',
     };
 
     const next = exists
@@ -829,9 +1165,44 @@ const Whiteboard = () => {
     commitEditingNode();
   }, [commitEditingNode]);
 
+  const startResizeHandle = useCallback(
+    (e: React.PointerEvent, el: BoardElement, handle: ResizeHandle) => {
+      e.stopPropagation();
+      e.preventDefault();
+      (svgRef.current as Element | null)?.setPointerCapture?.(e.pointerId);
+      setSelectedId(el.id);
+      dragModeRef.current = {
+        kind: 'resize',
+        id: el.id,
+        handle,
+        origEl: {
+          ...el,
+          points: el.points ? el.points.map((p) => ({ ...p })) : undefined,
+        },
+        origBounds: getElementBounds(el),
+        moved: false,
+      };
+    },
+    []
+  );
+
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    setShapesMenuOpen(false);
+    setColorPopoverOpen(false);
+
     if (editingNode) {
       commitEditingNode();
+      return;
+    }
+
+    // Palm rejection: in Stylus Mode, ignore finger/palm touch for drawing & erasing
+    if (
+      stylusOnlyMode &&
+      e.pointerType === 'touch' &&
+      tool !== 'pan' &&
+      tool !== 'select' &&
+      !spacePressed
+    ) {
       return;
     }
 
@@ -856,6 +1227,10 @@ const Whiteboard = () => {
         color: stickyColor,
         text: '',
         fontSize: 15,
+        fontWeight: textFontWeight,
+        fontStyle: textFontStyle,
+        textDecoration,
+        fontFamily: textFontFamily,
       });
       return;
     }
@@ -881,6 +1256,10 @@ const Whiteboard = () => {
         color,
         text: '',
         fontSize: 20,
+        fontWeight: textFontWeight,
+        fontStyle: textFontStyle,
+        textDecoration,
+        fontFamily: textFontFamily,
       });
       return;
     }
@@ -939,7 +1318,7 @@ const Whiteboard = () => {
     let draft: BoardElement;
     if (tool === 'pencil') {
       draft = { id, type: 'pencil', color: activeColor, strokeWidth, points: [pt] };
-    } else if (tool === 'line' || tool === 'arrow') {
+    } else if (isLineElement(tool)) {
       draft = {
         id,
         type: tool,
@@ -955,6 +1334,7 @@ const Whiteboard = () => {
         id,
         type: tool,
         color: activeColor,
+        fillColor: fillColor !== 'transparent' ? fillColor : undefined,
         strokeWidth,
         x: pt.x,
         y: pt.y,
@@ -986,6 +1366,14 @@ const Whiteboard = () => {
 
     const mode = dragModeRef.current;
     if (mode.kind === 'none') return;
+
+    if (
+      stylusOnlyMode &&
+      e.pointerType === 'touch' &&
+      (mode.kind === 'draw' || mode.kind === 'erase')
+    ) {
+      return;
+    }
 
     if (mode.kind === 'pan') {
       setPan({
@@ -1019,12 +1407,49 @@ const Whiteboard = () => {
       return;
     }
 
+    if (mode.kind === 'resize') {
+      mode.moved = true;
+      const resizedEl = resizeElement(
+        mode.origEl,
+        mode.handle,
+        mode.origBounds,
+        pt,
+        e.shiftKey
+      );
+      setElements((prev) => {
+        const next = prev.map((el) => (el.id === mode.id ? resizedEl : el));
+        elementsRef.current = next;
+        return next;
+      });
+      return;
+    }
+
     if (mode.kind === 'draw') {
       const { startWorld, draft } = mode;
       let updated: BoardElement;
       if (draft.type === 'pencil') {
-        updated = { ...draft, points: [...(draft.points || []), pt] };
-      } else if (draft.type === 'line' || draft.type === 'arrow') {
+        const nativeEvt = e.nativeEvent as PointerEvent;
+        const coalesced =
+          typeof nativeEvt.getCoalescedEvents === 'function'
+            ? nativeEvt.getCoalescedEvents()
+            : null;
+        const pts = [...(draft.points || [])];
+        if (coalesced && coalesced.length > 0) {
+          for (const ce of coalesced) {
+            const cPt = worldFromClient(ce.clientX, ce.clientY);
+            const last = pts[pts.length - 1];
+            if (!last || Math.hypot(cPt.x - last.x, cPt.y - last.y) >= 1.2) {
+              pts.push(cPt);
+            }
+          }
+        } else {
+          const last = pts[pts.length - 1];
+          if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 1.2) {
+            pts.push(pt);
+          }
+        }
+        updated = { ...draft, points: pts };
+      } else if (isLineElement(draft.type)) {
         updated = { ...draft, x2: pt.x, y2: pt.y };
       } else {
         updated = {
@@ -1045,7 +1470,7 @@ const Whiteboard = () => {
     dragModeRef.current = { kind: 'none' };
     setIsPanning(false);
 
-    if (mode.kind === 'move') {
+    if (mode.kind === 'move' || mode.kind === 'resize') {
       if (mode.moved) {
         const latest = elementsRef.current.find((el) => el.id === mode.id);
         if (latest) {
@@ -1064,13 +1489,16 @@ const Whiteboard = () => {
 
       // Ignore tiny accidental clicks on shape/line drags
       if (
-        (finalEl.type === 'rect' || finalEl.type === 'circle' || finalEl.type === 'diamond') &&
+        finalEl.type !== 'pencil' &&
+        !isLineElement(finalEl.type) &&
+        finalEl.type !== 'sticky' &&
+        finalEl.type !== 'text' &&
         ((finalEl.width ?? 0) < 6 || (finalEl.height ?? 0) < 6)
       ) {
         return;
       }
       if (
-        (finalEl.type === 'line' || finalEl.type === 'arrow') &&
+        isLineElement(finalEl.type) &&
         Math.hypot((finalEl.x2 ?? 0) - (finalEl.x1 ?? 0), (finalEl.y2 ?? 0) - (finalEl.y1 ?? 0)) < 6
       ) {
         return;
@@ -1078,6 +1506,9 @@ const Whiteboard = () => {
 
       const next = [...elementsRef.current, finalEl];
       applyLocalElements(next, { op: 'upsert', element: finalEl });
+      if (finalEl.type !== 'pencil') {
+        setSelectedId(finalEl.id);
+      }
     }
   };
 
@@ -1562,7 +1993,7 @@ const Whiteboard = () => {
         {/* Top Tools Palette */}
         <div className="relative z-20 glass-card px-3 py-2 flex flex-wrap items-center justify-between gap-2.5">
           {/* Drawing Tools */}
-          <div className="flex items-center gap-1 overflow-x-auto py-0.5">
+          <div className="flex items-center gap-1 flex-wrap py-0.5">
             {TOOLS.map((t) => {
               const Icon = t.icon;
               const active = tool === t.id;
@@ -1571,7 +2002,10 @@ const Whiteboard = () => {
                   key={t.id}
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => setTool(t.id)}
+                  onClick={() => {
+                    setTool(t.id);
+                    setShapesMenuOpen(false);
+                  }}
                   title={t.label}
                   className={`px-2.5 py-2 rounded-xl transition-all shrink-0 inline-flex items-center gap-1.5 text-xs font-semibold ${
                     active
@@ -1586,10 +2020,140 @@ const Whiteboard = () => {
                 </button>
               );
             })}
+
+            {/* MS Word-Style Shapes Dropdown */}
+            <div className="relative">
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setShapesMenuOpen((v) => !v);
+                  setColorPopoverOpen(false);
+                  if (!ALL_SHAPE_IDS.has(tool)) {
+                    setTool(activeShapeTool);
+                  }
+                }}
+                title="More Shapes (Word-style)"
+                className={`px-2.5 py-2 rounded-xl transition-all shrink-0 inline-flex items-center gap-1.5 text-xs font-semibold ${
+                  ALL_SHAPE_IDS.has(tool) && !['rect', 'circle', 'diamond', 'line', 'arrow'].includes(tool)
+                    ? 'bg-brand-primary text-white shadow-sm'
+                    : shapesMenuOpen
+                      ? 'bg-brand-primary/15 text-brand-primary'
+                      : 'text-ink-muted hover:text-ink-primary hover:bg-surface-muted/70'
+                }`}
+              >
+                <Shapes className="w-4 h-4" />
+                <span className="hidden sm:inline">Shapes</span>
+                <ChevronDown className="w-3.5 h-3.5 opacity-80" />
+              </button>
+
+              {shapesMenuOpen && (
+                <div
+                  onMouseDown={(e) => e.preventDefault()}
+                  className="absolute left-0 top-12 z-50 w-72 sm:w-80 rounded-2xl bg-surface-card/98 backdrop-blur-xl border border-glass-border shadow-2xl p-3 space-y-3"
+                >
+                  <div className="flex items-center justify-between border-b border-glass-border pb-2">
+                    <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-ink-muted">
+                      Insert Shape
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShapesMenuOpen(false)}
+                      className="p-1 rounded-lg text-ink-muted hover:text-ink-primary"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {WORD_SHAPE_GROUPS.map((group) => (
+                    <div key={group.title} className="space-y-1.5">
+                      <div className="text-[10px] font-mono font-semibold uppercase text-ink-muted px-1">
+                        {group.title}
+                      </div>
+                      <div className="grid grid-cols-5 gap-1.5">
+                        {group.items.map((item) => {
+                          const isSelectedShape = tool === item.id;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              title={item.label}
+                              onClick={() => {
+                                setTool(item.id);
+                                setActiveShapeTool(item.id);
+                                setShapesMenuOpen(false);
+                              }}
+                              className={`h-10 rounded-xl border flex items-center justify-center transition-all cursor-pointer ${
+                                isSelectedShape
+                                  ? 'bg-brand-primary/15 border-brand-primary text-brand-primary'
+                                  : 'bg-surface-muted/45 border-glass-border text-ink-primary hover:border-brand-primary/50 hover:bg-surface-muted'
+                              }`}
+                            >
+                              <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.8">
+                                {item.id === 'line' ? (
+                                  <line x1="4" y1="20" x2="20" y2="4" strokeLinecap="round" />
+                                ) : item.id === 'arrow' ? (
+                                  <>
+                                    <line x1="4" y1="20" x2="19" y2="5" strokeLinecap="round" />
+                                    <polyline points="11 5 19 5 19 13" strokeLinecap="round" strokeLinejoin="round" />
+                                  </>
+                                ) : item.id === 'doubleArrow' ? (
+                                  <>
+                                    <line x1="5" y1="19" x2="19" y2="5" strokeLinecap="round" />
+                                    <polyline points="12 5 19 5 19 12" strokeLinecap="round" strokeLinejoin="round" />
+                                    <polyline points="12 19 5 19 5 12" strokeLinecap="round" strokeLinejoin="round" />
+                                  </>
+                                ) : (
+                                  <path
+                                    d={getShapeSvgPath(item.id as BoardShapeTool, 3, 3, 18, 18)}
+                                    strokeLinejoin="round"
+                                    strokeLinecap="round"
+                                  />
+                                )}
+                              </svg>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Stylus Mode (Palm Rejection) Toggle */}
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setStylusOnlyMode((v) => {
+                  const next = !v;
+                  showToast(
+                    next
+                      ? 'Stylus Mode ON: Palm/touch drawing ignored'
+                      : 'Stylus Mode OFF: Touch & mouse drawing enabled',
+                    'info'
+                  );
+                  return next;
+                });
+              }}
+              title="Stylus Pen Mode (Palm Rejection: ignores finger/palm touches while writing)"
+              className={`px-2.5 py-2 rounded-xl transition-all shrink-0 inline-flex items-center gap-1.5 text-xs font-semibold border ${
+                stylusOnlyMode
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-500'
+                  : 'border-transparent text-ink-muted hover:text-ink-primary hover:bg-surface-muted/70'
+              }`}
+            >
+              <PenTool className="w-4 h-4" />
+              <span className="hidden lg:inline">
+                {stylusOnlyMode ? 'Stylus ON' : 'Stylus'}
+              </span>
+            </button>
           </div>
 
           {/* Context-aware Style & Text Modification Controls */}
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Basic Colors (preserved as-is) + Additional Hex/Palette Picker */}
             {(editingNode?.type === 'sticky' ||
               (!editingNode &&
                 (tool === 'sticky' || selectedElement?.type === 'sticky'))) ? (
@@ -1633,6 +2197,7 @@ const Whiteboard = () => {
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => {
                         setStrokeColor(c.hex);
+                        setHexInput(c.hex);
                         updateActiveColor(c.hex);
                       }}
                       title={c.name}
@@ -1646,15 +2211,177 @@ const Whiteboard = () => {
               </div>
             )}
 
+            {/* Additional Custom Color & #Hex Code Picker */}
+            <div className="relative">
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  const cur = editingNode
+                    ? editingNode.color
+                    : selectedElement
+                      ? selectedElement.color
+                      : tool === 'sticky'
+                        ? stickyColor
+                        : strokeColor;
+                  setHexInput(cur);
+                  setColorPopoverOpen((v) => !v);
+                  setShapesMenuOpen(false);
+                }}
+                title="Custom #Hex Color & Extended Palette"
+                className={`px-2 py-1 rounded-xl border text-[11px] font-semibold inline-flex items-center gap-1 transition-colors ${
+                  colorPopoverOpen
+                    ? 'bg-brand-primary/15 border-brand-primary text-brand-primary'
+                    : 'bg-surface-muted/70 border-glass-border text-ink-primary hover:border-brand-primary/40'
+                }`}
+              >
+                <Palette className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">#Hex</span>
+              </button>
+
+              {colorPopoverOpen && (
+                <div
+                  onMouseDown={(e) => e.stopPropagation()}
+                  className="absolute right-0 top-10 z-50 w-64 rounded-2xl bg-surface-card/98 backdrop-blur-xl border border-glass-border shadow-2xl p-3 space-y-3"
+                >
+                  <div className="flex items-center justify-between border-b border-glass-border pb-1.5">
+                    <span className="text-[11px] font-mono font-bold uppercase text-ink-muted">
+                      Custom Color
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setColorPopoverOpen(false)}
+                      className="p-0.5 rounded-lg text-ink-muted hover:text-ink-primary"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {/* Hex Input + Native Color Wheel */}
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      value={normalizeHex(hexInput) || '#6366f1'}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setHexInput(val);
+                        if (editingNode?.type === 'sticky' || (!editingNode && (tool === 'sticky' || selectedElement?.type === 'sticky'))) {
+                          setStickyColor(val);
+                        } else {
+                          setStrokeColor(val);
+                        }
+                        updateActiveColor(val);
+                      }}
+                      className="w-9 h-9 rounded-xl border border-glass-border cursor-pointer bg-transparent p-0.5 shrink-0"
+                      title="Pick any color"
+                    />
+                    <div className="flex-1 flex items-center bg-surface-muted/70 border border-glass-border rounded-xl px-2.5 py-1.5 focus-within:border-brand-primary">
+                      <span className="text-xs font-mono text-ink-muted mr-0.5">#</span>
+                      <input
+                        type="text"
+                        value={hexInput.replace(/^#/, '')}
+                        maxLength={6}
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/[^0-9a-fA-F]/g, '').slice(0, 6);
+                          setHexInput('#' + raw);
+                          const valid = normalizeHex(raw);
+                          if (valid) {
+                            if (editingNode?.type === 'sticky' || (!editingNode && (tool === 'sticky' || selectedElement?.type === 'sticky'))) {
+                              setStickyColor(valid);
+                            } else {
+                              setStrokeColor(valid);
+                            }
+                            updateActiveColor(valid);
+                          }
+                        }}
+                        placeholder="6366f1"
+                        className="w-full bg-transparent text-xs font-mono text-ink-primary focus:outline-none uppercase"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Extended Swatches */}
+                  <div className="grid grid-cols-8 gap-1.5">
+                    {EXTRA_SWATCHES.map((hex) => (
+                      <button
+                        key={hex}
+                        type="button"
+                        onClick={() => {
+                          setHexInput(hex);
+                          if (editingNode?.type === 'sticky' || (!editingNode && (tool === 'sticky' || selectedElement?.type === 'sticky'))) {
+                            setStickyColor(hex);
+                          } else {
+                            setStrokeColor(hex);
+                          }
+                          updateActiveColor(hex);
+                        }}
+                        title={hex}
+                        className="w-6 h-6 rounded-lg border border-black/15 hover:scale-110 transition-transform"
+                        style={{ backgroundColor: hex }}
+                      />
+                    ))}
+                  </div>
+
+                  {/* Shape Fill Option */}
+                  {((selectedElement &&
+                    selectedElement.type !== 'pencil' &&
+                    selectedElement.type !== 'sticky' &&
+                    selectedElement.type !== 'text' &&
+                    !isLineElement(selectedElement.type)) ||
+                    (ALL_SHAPE_IDS.has(tool) && !isLineElement(tool))) && (
+                    <div className="pt-2 border-t border-glass-border space-y-1.5">
+                      <div className="flex items-center justify-between text-[10px] font-mono uppercase text-ink-muted">
+                        <span className="inline-flex items-center gap-1">
+                          <PaintBucket className="w-3 h-3" /> Shape Fill
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => updateActiveFillColor('transparent')}
+                          className="text-brand-primary hover:underline font-bold"
+                        >
+                          Clear Fill
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {['transparent', '#6366f126', '#f43f5e26', '#10b98126', '#f59e0b26', '#0ea5e926', '#fef08a'].map(
+                          (fhex) => {
+                            const activeFill = selectedElement?.fillColor || fillColor;
+                            return (
+                              <button
+                                key={fhex}
+                                type="button"
+                                onClick={() => updateActiveFillColor(fhex)}
+                                title={fhex === 'transparent' ? 'No Fill' : fhex}
+                                className={`w-5 h-5 rounded-md border text-[9px] flex items-center justify-center ${
+                                  activeFill === fhex
+                                    ? 'border-brand-primary ring-1 ring-brand-primary'
+                                    : 'border-glass-border'
+                                }`}
+                                style={{
+                                  backgroundColor: fhex === 'transparent' ? undefined : fhex,
+                                }}
+                              >
+                                {fhex === 'transparent' ? '∅' : ''}
+                              </button>
+                            );
+                          }
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
             <div className="w-px h-5 bg-glass-border" />
 
-            {/* Font Size when Sticky/Text active, else Stroke Width */}
+            {/* Font Size + Bold / Italic / Underline / Font Design when Sticky/Text active, else Stroke Width */}
             {editingNode ||
             selectedElement?.type === 'sticky' ||
             selectedElement?.type === 'text' ||
             tool === 'sticky' ||
             tool === 'text' ? (
-              <div className="flex items-center gap-1">
+              <div className="flex flex-wrap items-center gap-1">
                 {[
                   { label: 'S', size: 14 },
                   { label: 'M', size: 18 },
@@ -1683,6 +2410,89 @@ const Whiteboard = () => {
                     </button>
                   );
                 })}
+
+                <div className="w-px h-4 bg-glass-border mx-0.5" />
+
+                {/* Bold / Italic / Underline */}
+                {(() => {
+                  const curWeight = editingNode?.fontWeight ?? selectedElement?.fontWeight ?? textFontWeight;
+                  const curStyle = editingNode?.fontStyle ?? selectedElement?.fontStyle ?? textFontStyle;
+                  const curDec = editingNode?.textDecoration ?? selectedElement?.textDecoration ?? textDecoration;
+                  const curFamily = editingNode?.fontFamily ?? selectedElement?.fontFamily ?? textFontFamily;
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() =>
+                          updateActiveTextStyle({
+                            fontWeight: curWeight === 'bold' ? 'normal' : 'bold',
+                          })
+                        }
+                        title="Bold"
+                        className={`p-1.5 rounded-lg transition-colors ${
+                          curWeight === 'bold'
+                            ? 'bg-brand-primary/20 text-brand-primary ring-1 ring-brand-primary'
+                            : 'text-ink-muted hover:text-ink-primary hover:bg-surface-muted/70'
+                        }`}
+                      >
+                        <Bold className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() =>
+                          updateActiveTextStyle({
+                            fontStyle: curStyle === 'italic' ? 'normal' : 'italic',
+                          })
+                        }
+                        title="Italic"
+                        className={`p-1.5 rounded-lg transition-colors ${
+                          curStyle === 'italic'
+                            ? 'bg-brand-primary/20 text-brand-primary ring-1 ring-brand-primary'
+                            : 'text-ink-muted hover:text-ink-primary hover:bg-surface-muted/70'
+                        }`}
+                      >
+                        <Italic className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() =>
+                          updateActiveTextStyle({
+                            textDecoration: curDec === 'underline' ? 'none' : 'underline',
+                          })
+                        }
+                        title="Underline"
+                        className={`p-1.5 rounded-lg transition-colors ${
+                          curDec === 'underline'
+                            ? 'bg-brand-primary/20 text-brand-primary ring-1 ring-brand-primary'
+                            : 'text-ink-muted hover:text-ink-primary hover:bg-surface-muted/70'
+                        }`}
+                      >
+                        <Underline className="w-3.5 h-3.5" />
+                      </button>
+
+                      <select
+                        value={curFamily}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onChange={(e) =>
+                          updateActiveTextStyle({
+                            fontFamily: e.target.value as BoardFontFamily,
+                          })
+                        }
+                        title="Font Design"
+                        className="ml-0.5 px-2 py-1 rounded-lg bg-surface-muted/70 border border-glass-border text-[11px] font-semibold text-ink-primary focus:outline-none focus:border-brand-primary cursor-pointer"
+                      >
+                        {FONT_DESIGNS.map((fd) => (
+                          <option key={fd.id} value={fd.id}>
+                            {fd.label}
+                          </option>
+                        ))}
+                      </select>
+                    </>
+                  );
+                })()}
               </div>
             ) : (
               <div className="flex items-center gap-1">
@@ -1706,31 +2516,64 @@ const Whiteboard = () => {
               </div>
             )}
 
-            {/* Quick Modify / Delete for Selected Element */}
-            {selectedElement && !editingNode && (
+            {/* Quick Copy / Paste / Duplicate / Modify / Delete for Selected Element */}
+            {(selectedElement || hasClipboard) && !editingNode && (
               <>
                 <div className="w-px h-5 bg-glass-border" />
-                {(selectedElement.type === 'sticky' || selectedElement.type === 'text') && (
+                {selectedElement && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleCopySelected}
+                      className="p-1.5 rounded-lg bg-surface-muted/70 text-ink-primary hover:bg-brand-primary/15 hover:text-brand-primary"
+                      title="Copy (Ctrl+C)"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDuplicateSelected}
+                      className="p-1.5 rounded-lg bg-surface-muted/70 text-ink-primary hover:bg-brand-primary/15 hover:text-brand-primary"
+                      title="Duplicate (Ctrl+D)"
+                    >
+                      <CopyPlus className="w-3.5 h-3.5" />
+                    </button>
+                  </>
+                )}
+                {hasClipboard && (
                   <button
                     type="button"
-                    onClick={() => beginEditingElement(selectedElement)}
-                    className="px-2.5 py-1 rounded-lg bg-brand-primary/15 text-brand-primary hover:bg-brand-primary/25 text-xs font-semibold inline-flex items-center gap-1"
+                    onClick={handlePasteClipboard}
+                    className="p-1.5 rounded-lg bg-surface-muted/70 text-ink-primary hover:bg-brand-primary/15 hover:text-brand-primary"
+                    title="Paste (Ctrl+V)"
                   >
-                    <Type className="w-3.5 h-3.5" /> Edit Text
+                    <ClipboardPaste className="w-3.5 h-3.5" />
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = elementsRef.current.filter((e) => e.id !== selectedElement.id);
-                    setSelectedId(null);
-                    applyLocalElements(next, { op: 'delete', ids: [selectedElement.id] });
-                  }}
-                  className="p-1.5 rounded-lg bg-rose-500/12 text-rose-500 hover:bg-rose-500/22"
-                  title="Delete selected element"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                {selectedElement &&
+                  (selectedElement.type === 'sticky' || selectedElement.type === 'text') && (
+                    <button
+                      type="button"
+                      onClick={() => beginEditingElement(selectedElement)}
+                      className="px-2.5 py-1 rounded-lg bg-brand-primary/15 text-brand-primary hover:bg-brand-primary/25 text-xs font-semibold inline-flex items-center gap-1"
+                    >
+                      <Type className="w-3.5 h-3.5" /> Edit
+                    </button>
+                  )}
+                {selectedElement && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = elementsRef.current.filter((e) => e.id !== selectedElement.id);
+                      setSelectedId(null);
+                      applyLocalElements(next, { op: 'delete', ids: [selectedElement.id] });
+                    }}
+                    className="p-1.5 rounded-lg bg-rose-500/12 text-rose-500 hover:bg-rose-500/22"
+                    title="Delete selected element"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -1824,7 +2667,7 @@ const Whiteboard = () => {
                       />
                     )}
 
-                    {el.type === 'arrow' && (() => {
+                    {(el.type === 'arrow' || el.type === 'doubleArrow') && (() => {
                       const x1 = el.x1 ?? 0;
                       const y1 = el.y1 ?? 0;
                       const x2 = el.x2 ?? 0;
@@ -1835,6 +2678,11 @@ const Whiteboard = () => {
                       const p1y = y2 - head * Math.sin(angle - Math.PI / 6);
                       const p2x = x2 - head * Math.cos(angle + Math.PI / 6);
                       const p2y = y2 - head * Math.sin(angle + Math.PI / 6);
+                      const revAngle = angle + Math.PI;
+                      const q1x = x1 - head * Math.cos(revAngle - Math.PI / 6);
+                      const q1y = y1 - head * Math.sin(revAngle - Math.PI / 6);
+                      const q2x = x1 - head * Math.cos(revAngle + Math.PI / 6);
+                      const q2y = y1 - head * Math.sin(revAngle + Math.PI / 6);
                       return (
                         <>
                           <line
@@ -1850,50 +2698,35 @@ const Whiteboard = () => {
                             points={`${x2},${y2} ${p1x},${p1y} ${p2x},${p2y}`}
                             fill={el.color}
                           />
+                          {el.type === 'doubleArrow' && (
+                            <polygon
+                              points={`${x1},${y1} ${q1x},${q1y} ${q2x},${q2y}`}
+                              fill={el.color}
+                            />
+                          )}
                         </>
                       );
                     })()}
 
-                    {el.type === 'rect' && (
-                      <rect
-                        x={el.x ?? 0}
-                        y={el.y ?? 0}
-                        width={el.width ?? 0}
-                        height={el.height ?? 0}
-                        rx={10}
-                        fill="transparent"
-                        stroke={el.color}
-                        strokeWidth={el.strokeWidth}
-                      />
-                    )}
-
-                    {el.type === 'circle' && (
-                      <ellipse
-                        cx={(el.x ?? 0) + (el.width ?? 0) / 2}
-                        cy={(el.y ?? 0) + (el.height ?? 0) / 2}
-                        rx={(el.width ?? 0) / 2}
-                        ry={(el.height ?? 0) / 2}
-                        fill="transparent"
-                        stroke={el.color}
-                        strokeWidth={el.strokeWidth}
-                      />
-                    )}
-
-                    {el.type === 'diamond' && (() => {
-                      const x = el.x ?? 0;
-                      const y = el.y ?? 0;
-                      const w = el.width ?? 0;
-                      const h = el.height ?? 0;
-                      return (
-                        <polygon
-                          points={`${x + w / 2},${y} ${x + w},${y + h / 2} ${x + w / 2},${y + h} ${x},${y + h / 2}`}
-                          fill="transparent"
+                    {el.type !== 'pencil' &&
+                      !isLineElement(el.type) &&
+                      el.type !== 'sticky' &&
+                      el.type !== 'text' && (
+                        <path
+                          d={getShapeSvgPath(
+                            el.type as BoardShapeTool,
+                            el.x ?? 0,
+                            el.y ?? 0,
+                            el.width ?? 0,
+                            el.height ?? 0
+                          )}
+                          fill={el.fillColor && el.fillColor !== 'transparent' ? el.fillColor : 'transparent'}
                           stroke={el.color}
                           strokeWidth={el.strokeWidth}
                           strokeLinejoin="round"
+                          strokeLinecap="round"
                         />
-                      );
-                    })()}
+                      )}
 
                     {el.type === 'sticky' && (
                       <g>
@@ -1914,8 +2747,14 @@ const Whiteboard = () => {
                           height={(el.height ?? 175) - 24}
                         >
                           <div
-                            className="w-full h-full text-slate-900 font-semibold leading-snug whitespace-pre-wrap break-words overflow-hidden select-none"
-                            style={{ fontSize: `${el.fontSize || 15}px` }}
+                            className="w-full h-full text-slate-900 leading-snug whitespace-pre-wrap break-words overflow-hidden select-none"
+                            style={{
+                              fontSize: `${el.fontSize || 15}px`,
+                              fontWeight: el.fontWeight || 'bold',
+                              fontStyle: el.fontStyle || 'normal',
+                              textDecoration: el.textDecoration || 'none',
+                              fontFamily: getFontFamilyCss(el.fontFamily),
+                            }}
                           >
                             {el.text || 'Double-click to edit'}
                           </div>
@@ -1929,8 +2768,11 @@ const Whiteboard = () => {
                         y={(el.y ?? 0) + (el.fontSize || 20)}
                         fill={el.color}
                         fontSize={el.fontSize || 20}
-                        fontWeight={600}
-                        className="font-sans select-none"
+                        fontWeight={el.fontWeight || 'bold'}
+                        fontStyle={el.fontStyle || 'normal'}
+                        textDecoration={el.textDecoration || 'none'}
+                        style={{ fontFamily: getFontFamilyCss(el.fontFamily) }}
+                        className="select-none"
                       >
                         {(el.text || '').split('\n').map((line, i) => (
                           <tspan
@@ -1944,19 +2786,65 @@ const Whiteboard = () => {
                       </text>
                     )}
 
-                    {isSelected && (
-                      <rect
-                        x={bounds.x - 4}
-                        y={bounds.y - 4}
-                        width={bounds.width + 8}
-                        height={bounds.height + 8}
-                        rx={8}
-                        fill="none"
-                        stroke="#6366f1"
-                        strokeWidth={1.5 / zoom}
-                        strokeDasharray="5 4"
-                        pointerEvents="none"
-                      />
+                    {isSelected && !editingNode && (
+                      <g>
+                        <rect
+                          x={bounds.x - 4}
+                          y={bounds.y - 4}
+                          width={bounds.width + 8}
+                          height={bounds.height + 8}
+                          rx={8}
+                          fill="none"
+                          stroke="#6366f1"
+                          strokeWidth={1.5 / zoom}
+                          strokeDasharray="5 4"
+                          pointerEvents="none"
+                        />
+                        {isLineElement(el.type)
+                          ? ([
+                              { id: 'p1' as ResizeHandle, cx: el.x1 ?? 0, cy: el.y1 ?? 0 },
+                              { id: 'p2' as ResizeHandle, cx: el.x2 ?? 0, cy: el.y2 ?? 0 },
+                            ]).map((h) => (
+                              <circle
+                                key={h.id}
+                                cx={h.cx}
+                                cy={h.cy}
+                                r={6 / zoom}
+                                fill="#ffffff"
+                                stroke="#6366f1"
+                                strokeWidth={2 / zoom}
+                                className="cursor-grab"
+                                onPointerDown={(ev) => startResizeHandle(ev, el, h.id)}
+                              />
+                            ))
+                          : ([
+                              { id: 'nw' as ResizeHandle, cx: bounds.x - 4, cy: bounds.y - 4, cur: 'nwse-resize' },
+                              { id: 'n' as ResizeHandle, cx: bounds.x + bounds.width / 2, cy: bounds.y - 4, cur: 'ns-resize' },
+                              { id: 'ne' as ResizeHandle, cx: bounds.x + bounds.width + 4, cy: bounds.y - 4, cur: 'nesw-resize' },
+                              { id: 'e' as ResizeHandle, cx: bounds.x + bounds.width + 4, cy: bounds.y + bounds.height / 2, cur: 'ew-resize' },
+                              { id: 'se' as ResizeHandle, cx: bounds.x + bounds.width + 4, cy: bounds.y + bounds.height + 4, cur: 'nwse-resize' },
+                              { id: 's' as ResizeHandle, cx: bounds.x + bounds.width / 2, cy: bounds.y + bounds.height + 4, cur: 'ns-resize' },
+                              { id: 'sw' as ResizeHandle, cx: bounds.x - 4, cy: bounds.y + bounds.height + 4, cur: 'nesw-resize' },
+                              { id: 'w' as ResizeHandle, cx: bounds.x - 4, cy: bounds.y + bounds.height / 2, cur: 'ew-resize' },
+                            ]).map((h) => {
+                              const hs = 9 / zoom;
+                              return (
+                                <rect
+                                  key={h.id}
+                                  x={h.cx - hs / 2}
+                                  y={h.cy - hs / 2}
+                                  width={hs}
+                                  height={hs}
+                                  rx={2 / zoom}
+                                  fill="#ffffff"
+                                  stroke="#6366f1"
+                                  strokeWidth={1.8 / zoom}
+                                  style={{ cursor: h.cur }}
+                                  onPointerDown={(ev) => startResizeHandle(ev, el, h.id)}
+                                />
+                              );
+                            })}
+                      </g>
                     )}
                   </g>
                 );
@@ -2064,7 +2952,7 @@ const Whiteboard = () => {
                   }
                 }}
                 placeholder={editingNode.type === 'sticky' ? 'Write sticky note...' : 'Type text...'}
-                className={`w-full p-3 rounded-xl border-2 border-brand-primary shadow-xl focus:outline-none resize-y font-semibold leading-snug ${
+                className={`w-full p-3 rounded-xl border-2 border-brand-primary shadow-xl focus:outline-none resize-y leading-snug ${
                   editingNode.type === 'sticky'
                     ? 'text-slate-900'
                     : paperDark
@@ -2075,6 +2963,10 @@ const Whiteboard = () => {
                   backgroundColor: editingNode.type === 'sticky' ? editingNode.color : undefined,
                   color: editingNode.type === 'text' ? editingNode.color : undefined,
                   fontSize: `${(editingNode.fontSize || (editingNode.type === 'sticky' ? 15 : 20)) * zoom}px`,
+                  fontWeight: editingNode.fontWeight || 'bold',
+                  fontStyle: editingNode.fontStyle || 'normal',
+                  textDecoration: editingNode.textDecoration || 'none',
+                  fontFamily: getFontFamilyCss(editingNode.fontFamily),
                   minHeight: editingNode.type === 'sticky' ? editingNode.height * zoom : undefined,
                 }}
               />
